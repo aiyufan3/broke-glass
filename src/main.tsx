@@ -11,3 +11,8 @@ createRoot(document.getElementById('root')!).render(
     <OSProvider><App /></OSProvider>
   </StrictMode>,
 )
+
+// The offline shell (src/sw.js) exists only in a production build; the dev server serves every module live.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  addEventListener('load', () => { navigator.serviceWorker.register('./sw.js') })
+}

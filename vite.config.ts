@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -19,6 +21,26 @@ export default defineConfig(({ mode }) => {
             html: html.replaceAll('content="./og-preview.png"', `content="${new URL('og-preview.png', home).href}"`),
             tags: [{ tag: 'meta', attrs: { property: 'og:url', content: home }, injectTo: 'head' }],
           }
+        },
+      },
+      {
+        // The offline shell: src/sw.js, told which cache this build is and what to put in it first.
+        name: 'offline-shell',
+        apply: 'build',
+        enforce: 'post',
+        generateBundle(_, bundle) {
+          const files = Object.keys(bundle).filter((file) => /\.(html|js|css)$/.test(file)).sort()
+          const build = createHash('sha256')
+          for (const file of files) {
+            const output = bundle[file]
+            build.update(output.type === 'chunk' ? output.code : output.source)
+          }
+          const precache = ['./', ...files.filter((file) => file !== 'index.html')]
+          this.emitFile({
+            type: 'asset',
+            fileName: 'sw.js',
+            source: `const CACHE = 'broke-glass-${build.digest('hex').slice(0, 12)}'\nconst PRECACHE = ${JSON.stringify(precache)}\n${readFileSync('src/sw.js', 'utf8')}`,
+          })
         },
       },
     ],

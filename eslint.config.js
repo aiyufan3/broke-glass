@@ -23,6 +23,10 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
+    files: ['src/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     files: ['tests/**/*.{mjs,ts,tsx}', 'scripts/**/*.mjs', '*.{js,cjs,mjs,ts}'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

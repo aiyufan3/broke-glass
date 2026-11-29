@@ -35,7 +35,8 @@
     "silhouettes": "node scripts/silhouettes.mjs",
     "posters": "node scripts/posters.mjs",
     "screens": "node scripts/screens.mjs",
-    "og": "node scripts/posters.mjs && node scripts/og-preview.mjs"
+    "og": "node scripts/posters.mjs && node scripts/og-preview.mjs",
+    "icons": "node scripts/icons.mjs"
   },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"

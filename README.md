@@ -69,6 +69,7 @@ The lab inside is called Next-Era Y3K. Open it and pick a plate.
 | **Copy Paradigm Prompt** | Copies the paradigm's grammar, palette and current slider values as a prompt. |
 | **Native fullscreen** | On a desktop or a tablet, edge to edge and uniformly scaled, with the plate number and a switcher in one capsule. |
 | **On a phone** | A touch screen whose short side is 520 px or less. No device is drawn: no frame, no clock, no island, no home bar. A plate opens as the specimen itself, on its own ground and at its own size, as an OS is on its screen: a shorter screen scrolls, and on a screen at least 377 px wide every control works at the size it was designed for. A narrower one (a 360 px Android phone) draws it at its width. The lab's strip lies in the band the paradigm keeps clear, in its status ink on a scrim of its ground: back to the index, the plates either side, and the Design DNA, printed below like the label under an object. A tablet, or a narrow or zoomed desktop window, keeps the device. |
+| **Home screen** | Installs as an app: **Add to Home Screen** in Safari on an iPhone or iPad, **Install app** or **Add to Home screen** in Chrome, Edge, Samsung Internet or Firefox on Android. It opens without the browser around it, on the lab's ink. Once opened it also starts offline: a service worker (`src/sw.js`) keeps the page and its build, and a new deploy shows on the next launch. |
 | **Plate index** | The home page is the silhouette test. Each paradigm is shown as it was measured, a 13 × 29 halftone of its home screen in grey under the blur, with a plate number and no name. Choose by mass. A plate flies to the device and develops into its paradigm; <kbd>Esc</kbd> screens it back onto its plate. |
 | **Core migration** | Switching paradigm passes through the bare core: the 48 latency samples leave the first geometry, line up as the raw trace with the last log line and the playhead, and seat in the next. It is the one thing all seven share, shown once with nothing around it. |
 | **Keys** | <kbd>1</kbd>–<kbd>7</kbd> open a plate from the index, or switch paradigm · <kbd>⌘K</kbd> / <kbd>Ctrl K</kbd> console · <kbd>↑</kbd> <kbd>↓</kbd> command history · <kbd>Esc</kbd> close the tool, then fullscreen, then back to the index |
@@ -194,6 +195,7 @@ Every graphic on this page is generated. Nothing is drawn by hand and nothing is
 npm run silhouettes   # scripts/silhouettes.json: luminance of each plate under the blur
 npm run posters       # docs/*.svg and public/og-preview.svg, light and dark
 npm run og            # posters, then public/og-preview.png rasterized from the SVG
+npm run icons         # public/apple-touch-icon.png and the manifest's icons, rasterized from public/favicon.svg
 npm run screens -- <dir>   # 2× PNGs: index, seven focus views, a phone's index and specimen, each paradigm at rest and under load
 ```
 
