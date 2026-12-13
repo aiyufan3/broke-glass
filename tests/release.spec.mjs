@@ -13,9 +13,9 @@ const test = base.extend({
   },
 })
 
-const names = ['FieldOS', 'WetwareOS', 'QuantumOS', 'TelemetryOS', 'SpatialOS', 'StrataOS', 'InfinityOS']
-const launchers = ['.field-node', '.wet-cell', '.quantum-coordinate', '.tel-row', '.spatial-plane', '.strata-bed', '.infinity-orb']
-const surfaces = ['.field-os', '.wet-os', '.quantum-os', '.telemetry-os', '.spatial-os', '.strata-os', '.infinity-os']
+const names = ['FieldOS', 'WetwareOS', 'QuantumOS', 'TelemetryOS', 'SpatialOS', 'StrataOS', 'InfinityOS', 'AeroOS']
+const launchers = ['.field-node', '.wet-cell', '.quantum-coordinate', '.tel-row', '.spatial-plane', '.strata-bed', '.infinity-orb', '.aero-orb']
+const surfaces = ['.field-os', '.wet-os', '.quantum-os', '.telemetry-os', '.spatial-os', '.strata-os', '.infinity-os', '.aero-os']
 const plateLabel = (i) => `PL. ${String(i + 1).padStart(2, '0')}`
 // The switcher shows plate numbers; each name starts with its number, then the paradigm.
 const switchTo = (page, i) => page.getByRole('navigation', { name: 'Switch theme' }).getByRole('button', { name: `${String(i + 1).padStart(2, '0')} ${names[i]}`, exact: true }).click()
@@ -24,8 +24,8 @@ const log = (page) => page.getByRole('log', { name: 'Console logs' })
 const style = (page, selector, property) => page.locator(selector).first().evaluate((el, property) => getComputedStyle(el).getPropertyValue(property), property)
 const frame = (page, selector) => page.locator(selector).first().evaluate((canvas) => canvas.toDataURL())
 const park = (page) => page.mouse.move(6, 6)
-const tools = ['.field-workspace', '.wet-organ', '.quantum-workspace', '.tel-bay', '.spatial-chamber', '.strata-gallery', '.infinity-room']
-const fullCanvases = ['.field-map', '.wet-tissue', '.quantum-sky', '.spatial-corridor', '.strata-section', '.infinity-field']
+const tools = ['.field-workspace', '.wet-organ', '.quantum-workspace', '.tel-bay', '.spatial-chamber', '.strata-gallery', '.infinity-room', '.aero-column']
+const fullCanvases = ['.field-map', '.wet-tissue', '.quantum-sky', '.spatial-corridor', '.strata-section', '.infinity-field', '.aero-tank']
 
 /** sRGB channels, 0 to 255, of the first colour in a computed value: rgb(…) or color(srgb …). */
 function channels(value) {
@@ -147,6 +147,17 @@ async function expectRedraw(page, selector, action) {
   await expect.poll(() => frame(page, selector), { intervals: [20, 40, 80, 120] }).not.toBe(before)
 }
 
+// The canvas inside the disc of radius 40 around each centre, read on a copy so the live canvas is never read back.
+function discs(page, centres) {
+  return page.locator('.aero-tank').evaluate((canvas, centres) => {
+    const ratio = canvas.width / 377
+    const copy = new OffscreenCanvas(canvas.width, canvas.height)
+    const context = copy.getContext('2d', { willReadFrequently: true })
+    context.drawImage(canvas, 0, 0)
+    return centres.map(([x, y]) => context.getImageData(Math.round((x - 40) * ratio), Math.round((y - 40) * ratio), Math.round(80 * ratio), Math.round(80 * ratio)).data.join())
+  }, centres)
+}
+
 // Counts pixels of one kind on a copy of the canvas, so the live canvas is never read back.
 // 'contour' is mint line ink on the field; 'fringe' is a red or cyan sample that is not white.
 function countPixels(page, selector, kind) {
@@ -165,7 +176,7 @@ function countPixels(page, selector, kind) {
   }, kind)
 }
 
-test('a timestamped stress event and command editing survive all seven native consoles', async ({ page }) => {
+test('a timestamped stress event and command editing survive all eight native consoles', async ({ page }) => {
   // The boot log is stamped once and the status bar shows the minute: a fixed clock keeps the two from
   // straddling a minute boundary. Timers and frames keep running.
   await page.clock.setFixedTime(new Date('2026-01-01T09:41:30'))
@@ -185,7 +196,7 @@ test('a timestamped stress event and command editing survive all seven native co
   await expect(page.locator('.tel-bay h3')).toContainText('Console')
   await expect(log(page).locator('time').first()).toHaveText(stamp)
   await expect.poll(() => page.evaluate(() => document.querySelector('.tel-head time').textContent.startsWith(document.querySelector('.status-bar time').textContent))).toBe(true)
-  for (const i of [4, 0, 1, 2, 5, 6, 3]) {
+  for (const i of [4, 0, 1, 2, 5, 6, 7, 3]) {
     await switchTo(page, i)
     await expect(page.locator(surfaces[i])).toHaveAttribute('data-stress', 'true')
     await expect(log(page)).toContainText('Stress injection active')
@@ -219,7 +230,7 @@ test('search disclosures and inspection actions work in each native geometry', a
     await specimen.click()
     await expect(specimen).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByText('A living junction that routes packets along branching filaments.', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: /Trace in Console|Send to nucleus|Observe in Console|Log specimen|Inspect in Console|Log to core|Seed in Console/ }).click()
+    await page.getByRole('button', { name: /Trace in Console|Send to nucleus|Observe in Console|Log specimen|Inspect in Console|Log to core|Seed in Console|Surface in Console/ }).click()
     await expect(log(page)).toContainText('W-116 · Mycelial Relay')
     await expect(prompt(page)).toBeFocused()
     await page.keyboard.press('Escape')
@@ -235,7 +246,7 @@ test('search disclosures and inspection actions work in each native geometry', a
   await expect(page.locator('.quantum-coordinate').last()).toContainText('65 Hz · emitting')
 })
 
-test('all twenty-one engine controls change what their engine draws', async ({ page }) => {
+test('all twenty-four engine controls change what their engine draws', async ({ page }) => {
   // Reduced motion freezes every engine on its settled frame, so a changed frame can only come from a control.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('./#field')
@@ -318,6 +329,15 @@ test('all twenty-one engine controls change what their engine draws', async ({ p
   await expect(readout).toContainText('100% obliterated')
   await expectRedraw(page, '.infinity-field', () => drag(page, 'Infinity Depth', 'min'))
   await expect(readout).toContainText('· 4 rows')
+
+  await switchTo(page, 7)
+  const reading = page.locator('.aero-readout')
+  await expect(reading).toHaveText('Sun 52° · 98% transmitted · orbs ×0.60')
+  await expectRedraw(page, '.aero-tank', () => drag(page, 'Surface Tension', 'max'))
+  await expectRedraw(page, '.aero-tank', () => drag(page, 'Refraction Index', 'max'))
+  await expect(reading).toContainText('orbs ×1.33')
+  await expectRedraw(page, '.aero-tank', () => drag(page, 'Sun Altitude', 'min'))
+  await expect(reading).toContainText('Sun 0° · 0% transmitted')
 })
 
 test('an excited body repels its neighbour and tethered cells follow the tissue engine', async ({ page }) => {
@@ -395,6 +415,71 @@ test('touching an orb swallows the viewer into its room, commands seed dots ther
   await expect(prompt(page)).toBeFocused()
 })
 
+test('a released orb floats on the waterline with its tool in the clear water, commands leave beads in the meniscus, and at the index of water the orbs are gone', async ({ page }) => {
+  // Reduced motion: every frame is the settled one, so a changed frame can only come from what was done.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('./#aero')
+  const lift = () => page.locator('.aero-os').evaluate((el) => el.style.getPropertyValue('--aero-lift'))
+  const orb = page.locator('.aero-orb').first()
+  await orb.click()
+  await expect.poll(lift).toBe('1.000')
+  await expect(page.locator('.aero-column h3')).toHaveText('Console')
+  await expect(prompt(page)).toBeFocused()
+  // Each command nucleates a bubble on the floor; settled, its bead stands in the meniscus. The same command again is
+  // the next release, so its bead is a new one somewhere else and the last one's film has drained.
+  await expectRedraw(page, '.aero-tank', () => page.getByRole('button', { name: 'scan', exact: true }).click())
+  await expectRedraw(page, '.aero-tank', () => page.getByRole('button', { name: 'scan', exact: true }).click())
+  await expectRedraw(page, '.aero-tank', () => page.getByRole('button', { name: 'spike', exact: true }).click())
+  await expect(page.locator('.aero-os')).toHaveAttribute('data-stress', 'true')
+  // With Telemetry open the waterline is the latency trace, and the float rides it.
+  const rough = await frame(page, '.aero-tank')
+  await prompt(page).fill('open telemetry')
+  await prompt(page).press('Enter')
+  await expect(page.locator('.aero-column h3')).toHaveText('Telemetry')
+  await expect.poll(() => frame(page, '.aero-tank')).not.toBe(rough)
+  // With the orb, the stress and the controls held, only the trace moves: each new sample redraws the tank.
+  const reading = await frame(page, '.aero-tank')
+  await expect.poll(() => frame(page, '.aero-tank')).not.toBe(reading)
+  await page.getByRole('button', { name: 'Sink', exact: true }).click()
+  await expect.poll(lift).toBe('0.000')
+  await expect(page.locator('.aero-column')).toHaveCount(0)
+  await expect(page.locator('.aero-orb').nth(1)).toBeFocused()
+  // At the index of water a sphere is not there: the tank redraws without the orbs, and their captions stay.
+  const index = page.getByRole('slider', { name: 'Refraction Index', exact: true })
+  await index.focus()
+  await expectRedraw(page, '.aero-tank', async () => { for (let i = 0; i < 25; i++) await index.press('ArrowRight') })
+  await expect(page.locator('.aero-readout')).toContainText('orbs ×1.00')
+  await expect(page.locator('.aero-orb span').first()).toBeVisible()
+  // Gone, not drawn differently. With the sun down the water at every station is the same whatever the surface does,
+  // and a released orb leaves its station for the waterline while the flood keeps the other three at the index of
+  // water: every station must read exactly as it does then.
+  const sun = page.getByRole('slider', { name: 'Sun Altitude', exact: true })
+  await sun.focus()
+  await expectRedraw(page, '.aero-tank', () => sun.press('Home'))
+  const centres = await page.locator('.aero-orb').evaluateAll((orbs) => orbs.map((orb) => orb.style.translate.split(' ').map(parseFloat)))
+  const gone = await discs(page, centres)
+  for (let station = 0; station < 4; station++) {
+    await page.locator('.aero-orb').nth(station).click()
+    await expect.poll(lift).toBe('1.000')
+    const left = await discs(page, centres)
+    for (let at = 0; at < 4; at++) expect(left[at] === gone[at], `with orb ${station} released, station ${at} at the index of water shows a mark`).toBe(true)
+    await page.getByRole('button', { name: 'Sink', exact: true }).click()
+    await expect.poll(lift).toBe('0.000')
+  }
+
+  // Releasing again while the orb is still sinking puts the operator back in a live tool.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await orb.click()
+  await expect.poll(lift).toBe('1.000')
+  await page.getByRole('button', { name: 'Sink', exact: true }).click()
+  // A click waits for the orb to stop moving, which is after the sink. Focus is back on the orb at once: release it
+  // from the keyboard while its tool, inert, is still there.
+  await expect(orb).toBeFocused()
+  await expect(page.locator('.aero-column[inert]')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(prompt(page)).toBeFocused()
+})
+
 test('opening a tool moves keyboard focus into it and closing it returns focus to its launcher, in every paradigm', async ({ page }) => {
   await page.goto('./#field')
   for (let i = 0; i < names.length; i++) {
@@ -417,6 +502,7 @@ test('opening a tool moves keyboard focus into it and closing it returns focus t
     await expect(page.locator('.iphone-screen output:not([aria-live="off"]):not([aria-hidden="true"])')).toHaveCount(0)
   }
   // Focus the operator has placed on the lab's own controls is not pulled into the specimen when a tool closes.
+  await switchTo(page, 6)
   await page.locator(launchers[6]).nth(1).click()
   const fader = page.getByRole('slider', { name: 'Proliferation', exact: true })
   await fader.focus()
@@ -489,7 +575,7 @@ test('every canvas is sized for the scale it is shown at, on first paint and aft
     }), [scope, fullCanvases])
     // In the focus device the surface is drawn a little under full size: the backing store follows that
     // scale. No resize is sent, so a ratio measured before the device was scaled would stay wrong.
-    for (const id of ['field', 'strata', 'infinity']) {
+    for (const id of ['field', 'strata', 'infinity', 'aero']) {
       await page.goto(`./#${id}`)
       await expect(page.locator('.focus-device canvas').first()).toBeVisible()
       await expect.poll(() => mismatches('.focus-device')).toEqual([])
@@ -760,7 +846,7 @@ test('the index shows every paradigm as a numbered halftone plate, with no name 
     return found
   })
   expect(shownNames).toEqual([])
-  await expect(page.locator('.plate--open')).toHaveAccessibleName(/^PL\. 08 Open/)
+  await expect(page.locator('.plate--open')).toHaveAccessibleName(/^PL\. 09 Open/)
   await expect(page.locator('.plate--open')).toHaveAttribute('href', /github\.com\/.+\/broke-glass/)
   await expect(page.locator('canvas')).toHaveCount(0)
 })
@@ -1091,7 +1177,7 @@ test('on a phone every movement is played on the specimen, at the top, and the s
     await page.getByRole('button', { name: 'Next plate, 05 SpatialOS' }).tap()
     await settledOn(page, /#spatial$/)
     expect((await stop()).filter((frame) => frame.layer && frame.ink > .9).length, 'the strip skipped the core').toBeGreaterThan(0)
-    await expect(live).toHaveText('PL. 05 / 07 SpatialOS')
+    await expect(live).toHaveText('PL. 05 / 08 SpatialOS')
 
     // The Design DNA is printed below the specimen, and reading goes on from it. A movement started down
     // there is played on the specimen, brought back into view first: the core is never moved, or screened
@@ -1115,7 +1201,7 @@ test('on a phone every movement is played on the specimen, at the top, and the s
     const held = frames.filter((frame) => frame.ink > .9)
     expect(held.length, 'the core was never held bare').toBeGreaterThan(0)
     expect(held.filter((frame) => channels(frame.ground).some((channel, index) => Math.abs(channel - [11, 11, 12][index]) > 10))).toEqual([])
-    await expect(live).toHaveText('PL. 06 / 07 StrataOS')
+    await expect(live).toHaveText('PL. 06 / 08 StrataOS')
     // Back returns to SpatialOS where its Design DNA was being read, and reading goes on from there.
     await page.goBack()
     await expect(page).toHaveURL(/#spatial$/)
@@ -1252,7 +1338,7 @@ test('the static Pages document exposes a fetchable 1200 × 630 preview before J
   const response = await request.get('./')
   expect(response.ok()).toBe(true)
   const html = await response.text()
-  expect(html).toContain('<title>broke-glass — Seven Post-Glass Mobile OS Paradigms</title>')
+  expect(html).toContain('<title>broke-glass — Eight Post-Glass Mobile OS Paradigms</title>')
   for (const key of ['og:type', 'og:title', 'og:description', 'og:image', 'og:image:width', 'og:image:height',
     'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) {
     expect(html).toContain(`="${key}"`)

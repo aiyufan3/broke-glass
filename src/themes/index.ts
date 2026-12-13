@@ -8,6 +8,7 @@ import TelemetryOS from './telemetry/TelemetryOS'
 import SpatialOS from './spatial/SpatialOS'
 import StrataOS from './strata/StrataOS'
 import InfinityOS from './infinity/InfinityOS'
+import AeroOS from './aero/AeroOS'
 
 const surfaces: Record<ParadigmId, ComponentType<ParadigmProps>> = {
   field: FieldOS,
@@ -17,6 +18,7 @@ const surfaces: Record<ParadigmId, ComponentType<ParadigmProps>> = {
   spatial: SpatialOS,
   strata: StrataOS,
   infinity: InfinityOS,
+  aero: AeroOS,
 }
 
 export const themes = paradigmIds.map((id) => ({ id, ...paradigms[id], Component: surfaces[id] }))

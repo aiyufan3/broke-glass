@@ -29,7 +29,10 @@ const WINDOW = 5
  * Playwright image (mcr.microsoft.com/playwright:v1.65.1-noble) differ by 0, the same frame read
  * twice differs by 0, and Linux against the macOS baseline differs by at most 1 (one QuantumOS
  * sample). 8 is that worst case with a wide margin for other GPUs and Chromium patch releases,
- * and still fails any colour or geometry change the grid can see.
+ * and still fails any colour or geometry change the grid can see. AeroOS was recorded later
+ * (2026-12-13) and on macOS only: default, --disable-gpu and --disable-accelerated-2d-canvas runs
+ * differ from its baseline by 0, and SwiftShader, a proxy for another rasteriser rather than a
+ * Linux run, by at most 4. No Linux image has read it yet; CI is the first.
  */
 const TOLERANCE = 8
 const update = process.env.UPDATE_BASELINES === '1'
@@ -43,6 +46,7 @@ const engines = {
   spatial: '.spatial-corridor',
   strata: '.strata-section',
   infinity: '.infinity-field',
+  aero: '.aero-tank',
 }
 
 test.use({ viewport: { width: 1440, height: 980 }, deviceScaleFactor: 1 })

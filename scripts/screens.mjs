@@ -79,6 +79,14 @@ const focus = {
     await page.getByRole('button', { name: 'Step out' }).click()
     await page.waitForTimeout(1600)
   },
+  aero: async (page) => {
+    // Spike from the floating console orb, then sink it: the bubble string rises through the tank.
+    await page.locator('.aero-orb').nth(0).click()
+    await page.waitForTimeout(1400)
+    await spike(page)
+    await page.getByRole('button', { name: 'Sink' }).click()
+    await page.waitForTimeout(1600)
+  },
 }
 
 const active = {
@@ -121,6 +129,12 @@ const active = {
   infinity: async (page) => {
     await page.locator('.infinity-orb').nth(1).click()
     await page.waitForTimeout(1200)
+    await page.getByRole('button', { name: /Stress mode/ }).click()
+    await page.waitForTimeout(900)
+  },
+  aero: async (page) => {
+    await page.locator('.aero-orb').nth(1).click()
+    await page.waitForTimeout(1400)
     await page.getByRole('button', { name: /Stress mode/ }).click()
     await page.waitForTimeout(900)
   },

@@ -37,6 +37,13 @@ import { paradigmIds } from '../../src/data/paradigms'
  * Since the index replaced the gallery, each plate is measured in the focus device, at nearly full
  * size, instead of on a third-size gallery card. Every plate moves by a level or two: the closest
  * pair is FieldOS / QuantumOS at 0.0625, and InfinityOS reads 0.7895  0.7259  0.8472  0.1199  0.6207  0.3493.
+ *
+ * Measured with AeroOS as plate 08 (2026-12-13), in the focus device. The seven existing plates
+ * are unchanged, and FieldOS / QuantumOS is still the closest pair, at 0.0625. AeroOS is nearest
+ * StrataOS, at 0.1624.
+ *
+ *              field   wetware quantum telemetry spatial strata  infinity aero
+ *   aero       0.5472  0.4836  0.6049  0.1923    0.3891  0.1624  0.2472   —
  */
 export const SILHOUETTE_FLOOR = 0.043
 

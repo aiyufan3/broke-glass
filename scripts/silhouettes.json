@@ -81,6 +81,17 @@
         "#0057FF"
       ],
       "luminance": "b7d8d8d8d8d8d8d8d8d8d8d8b0d4f9f9f5f6f7fefef7f6f8f6cbc4dfcbd2d7dce7d6d2ecf8f6cbab9687908f929fa1a2e3ffffcfc7d8dcd9d5cad7dde2f7ffffcfd4f6f9f7f5f4f8f8faffffffcfd8fffffffbfafafdffffffffcfd8fffffef3ededf8f3ebf8ffcfd8fff9f4f5eef1f3ccbfd7fbcfd8f3cbbccce8f2edc1b9cbf9cfd7ddafabb2e4fcfad8c8e3fdcfd7dfb0abb4e9fffef3eaf7ffcfd2efcab7d1f2f8f8f7f7f7f8c9d0f6ece1f0f7f7f7f7f7f6f6c9cdf1f0f2f3f7f3f3efe4e6f2c4caf2f1f2f1f2eeebd6c7cae0c0c7eeefeaebecf3eccac4c4d2c0bcf2f3e1e7e7e2e8cfc5c7dcb3caf5eadae0e6e4e9ddd1dcf0bfcdf3eeebf0f4f2f2ececf0f8c8bddddbe5f1f6f1ead8e3e1f2c7ccf6f1f6f0f7f2f6edf5f0f6bfa6e0c9dab7d9c3d9b7d9c3d583cffaf6f9f2f9f4f9f2f9f4f8c2c5f3f2ddc2e7d6ead3e5d8dfbcbaeceac99fd8bfdebad6c2cdb0d6fefefcf8fdfbfdfafdfbfcced2e5f3e6e3f1dcf2e2e7f9f5cd9d82a67e779d649f7482c0b8a7"
+    },
+    {
+      "id": "aero",
+      "name": "AeroOS",
+      "colors": [
+        "#8CBAFF",
+        "#2AB0FB",
+        "#569F3A",
+        "#FFFFFF"
+      ],
+      "luminance": "839a9a9a9a9a9a9a9a9a9a9a7e97afafafafaeb0b0b4b6b6b5948f9a9c998c91adb1b5b8b8b7958f929291888fb3babdc0bfbc989fb5b4b3b2b5b7bfc9dbd1c59fb0cfcfcfcfcfcfd1d6e3dcd3aac3e6e6e6e6e7e7e7e8eae9e8bcbed9d4d3d6dde5eef5f7f6f5c7798a8887888b929eb1bbb7b49288a2a3a29f9c9b9b9b9c9e9f828fa9acb1aba8a9a8a8a9a8a8898ea8b3bcafa7a7a5a6a7a6a7888da3a1a3a2a5a4a4a5a5a5a5868ba2928b9ca4a1a3a4a5a6a3868aa29995a0a1a0a2a7b2b2a485899f9ea0a19d9fa1a0a6a6a183879c9da19d9c9f9f968d919d81849ba3ab9e9c9e9d9889919c7d829aa4a9a09c9c9b9b9a9b997c80979190949b999b999b9a967d8097847f90989898999e9a957f81958c8f949697969ca5a4997c819191969595959593929497797d8e9295939493958c7c889376788d9392929293938c838f9074768f92909190928f8b90918c727a9796959597978f9098928f7788a4a2a2a1a4a29ea0a4a09f83768b8b8b8b8b8b8b8b8b8b8b72"
     }
   ]
 }

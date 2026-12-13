@@ -21,6 +21,11 @@ import {
 } from '../../src/themes/infinity/dots'
 import type { DotField, InfinityInputs } from '../../src/themes/infinity/dots'
 import { CHAMBER, CORE, NUCLEUS, ORGAN, PULSE_HOLD_MS, bezierPoint, bezierTangent, chamberSpan, createTissue, firePulse, membranePoint, organSlack, settleTissue, stepTissue, vesselCurve } from '../../src/themes/wetware/tissue'
+import {
+  LEVEL, MODES, SURFACE as TANK, beadFilm, createWater, fresnel, glare, heightAt, magnification, modeEnergy, orbView as floatView, plunk, release, settleWater,
+  stepWater, sunshare, transmittance,
+} from '../../src/themes/aero/water'
+import type { AeroInputs, Water } from '../../src/themes/aero/water'
 
 const FRAME = 1 / 60
 const steps = (seconds: number) => Math.round(seconds / FRAME)
@@ -933,5 +938,224 @@ describe('InfinityOS · dots', () => {
         expect(swelled).toBeGreaterThan(1.2)
       }
     }
+  })
+})
+
+describe('AeroOS · water', () => {
+  const rest: AeroInputs = { tension: 40, index: .75, altitude: 52, stress: false, selected: -1 }
+  const settled = (inputs: Partial<AeroInputs> = {}) => {
+    const water = createWater()
+    settleWater(water, { ...rest, ...inputs })
+    return water
+  }
+  const run = (water: Water, inputs: AeroInputs, seconds: number) => {
+    for (let step = 0; step < steps(seconds); step++) stepWater(water, inputs, FRAME)
+  }
+  const snapshot = (water: Water) => ({
+    eta: [...water.eta], floor: [...water.floor], modes: [...water.modes], phase: [...water.phase], orbs: [...water.orbs], rain: water.rain,
+    beads: [...water.beads], seq: water.seq,
+  })
+  const highest = (water: Water) => Math.max(...Array.from(water.eta, Math.abs))
+  const energy = (water: Water) => Array.from({ length: MODES }, (_, mode) => modeEnergy(water, mode)).reduce((sum, value) => sum + value)
+  const velocities = (water: Water) => water.modes.filter((_, at) => at % 2 === 1)
+  /** Period in px of the strongest component of the light on the floor, across the tank and its mirror image. */
+  const floorPeriod = (water: Water) => {
+    const bins = water.floor.subarray(water.floor.length - 192)
+    let best = { power: 0, cycles: 0 }
+    for (let cycles = 1; cycles < 96; cycles++) {
+      let re = 0
+      let im = 0
+      bins.forEach((value, bin) => {
+        re += value * Math.cos(2 * Math.PI * cycles * bin / 192)
+        im += value * Math.sin(2 * Math.PI * cycles * bin / 192)
+      })
+      if (re * re + im * im > best.power) best = { power: re * re + im * im, cycles }
+    }
+    return 2 * TANK.width / best.cycles
+  }
+  // The core's latency model (src/state/osStore.tsx): the boot trace, a stressed one, and the ramp a spike leaves.
+  const jitter = (frame: number) => {
+    const value = Math.sin(frame * 127.1 + 311.7) * 43758.5453
+    return (value - Math.floor(value)) * 2 - 1
+  }
+  const latency = (frame: number, stress: boolean) => stress
+    ? 44 + 9 * Math.sin(frame * .85) + 3 * Math.sin(frame * 2.3) + 1.5 * jitter(frame)
+    : 12 + 1.15 * Math.sin(frame * .49) + .46 * Math.sin(frame * 1.31) + .3 * jitter(frame)
+  const traces = [
+    Array.from({ length: 48 }, (_, index) => latency(index - 19, false)),
+    Array.from({ length: 48 }, (_, index) => latency(index + 100, true)),
+    Array.from({ length: 48 }, (_, index) => latency(index, index >= 18)),
+  ]
+
+  test('settle is a fixed point: any history settles to the frame a fresh tank settles to', () => {
+    const target: AeroInputs = { ...rest, tension: 70, altitude: 30, stress: true, selected: 2 }
+    const releases = [.55, 1.3, .95]
+    const fresh = createWater()
+    for (const gain of releases) release(fresh, gain)
+    settleWater(fresh, target)
+    const used = settled()
+    for (let step = 0; step < 600; step++) {
+      if (step % 33 === 0) plunk(used, step % 377, .15)
+      if (step % 200 === 199) release(used, releases[(step - 199) / 200])
+      const inputs = {
+        tension: 40 + step % 7 * 9, index: .75 + step % 5 * .09, altitude: 10 + step % 80, stress: step % 50 < 25,
+        selected: step % 90 < 45 ? step % 4 : -1, trace: step % 120 < 40 ? traces[2] : undefined,
+      }
+      stepWater(used, inputs, .004 + step % 11 * .004)
+    }
+    settleWater(used, target)
+    expect(snapshot(used)).toEqual(snapshot(fresh))
+    settleWater(used, target)
+    expect(snapshot(used)).toEqual(snapshot(fresh))
+  })
+
+  test('each control and stress changes the settled frame', () => {
+    // Surface Tension sets the ripple: higher waves and wider caustic cells.
+    const tanks = [0, 40, 100].map((tension) => settled({ tension }))
+    expect(tanks.map(highest).map((height) => Math.round(height * 10) / 10)).toEqual([1.4, 5, 12.6])
+    tanks.map(floorPeriod).forEach((period, index) => expect(Math.abs(period - [44, 108, 151][index])).toBeLessThan(1.5))
+    // Refraction Index sets each orb's clear radius, its lens and the glint the sun leaves on it; at 1 there is none.
+    const glints = [.75, 1.14, .97, 1].map((index) => {
+      const view = floatView(settled({ index }), { ...rest, index }, 0)
+      expect(view[3]).toBe(index)
+      expect(view[2]).toBe(40 * Math.min(1, index))
+      return glare(52, fresnel(Math.SQRT1_2, index) * transmittance(52))
+    })
+    glints.forEach((core, index) => expect(core).toBeCloseTo([2.61, .58, .15, 0][index], 2))
+    expect([.75, 1, 1.14].map((index) => Math.round(magnification(index) * 100) / 100)).toEqual([.6, 1, 1.33])
+    // Sun Altitude moves the flux that enters, where it lands, and how much of the light under water came straight from the sun.
+    const high = settled({ altitude: 90 })
+    const calm = settled()
+    expect(Math.abs(calm.flux - 580)).toBeLessThan(1)
+    expect(Math.abs(high.flux - 739)).toBeLessThan(1)
+    expect([...high.floor]).not.toEqual([...calm.floor])
+    expect(sunshare(0)).toBe(0)
+    expect(sunshare(52)).toBeCloseTo(.51, 3)
+    expect(sunshare(90)).toBeGreaterThan(sunshare(52))
+    // Stress roughens the water.
+    const rough = settled({ stress: true })
+    expect(calm.rough).toBeCloseTo(.063, 3)
+    expect(rough.rough).toBeCloseTo(.154, 3)
+    expect(highest(rough)).toBeCloseTo(12.3, 1)
+    expect([...rough.floor]).not.toEqual([...calm.floor])
+  })
+
+  test('a tension drag stays on the surface, its transient only decays, and an old swell keeps its phase', () => {
+    // Sixty one-step changes, one a frame, then five quiet seconds.
+    const dragged = settled()
+    let top = 0
+    for (let step = 0; step < steps(6); step++) {
+      stepWater(dragged, { ...rest, tension: Math.min(100, 41 + step) }, FRAME)
+      top = Math.max(top, highest(dragged))
+    }
+    expect(top).toBeGreaterThan(5)
+    expect(top).toBeLessThanOrEqual(40)
+    // The meniscus re-seated by a change from 0 to 100 never gains energy and has under 5e-4 of it left after ten seconds.
+    const reseated = settled({ tension: 0 })
+    stepWater(reseated, { ...rest, tension: 100 }, FRAME)
+    const start = energy(reseated)
+    let last = start
+    for (let step = 0; step < steps(10); step++) {
+      stepWater(reseated, { ...rest, tension: 100 }, FRAME)
+      expect(energy(reseated)).toBeLessThanOrEqual(last * (1 + 1e-9))
+      last = energy(reseated)
+    }
+    expect(start).toBeGreaterThan(0)
+    expect(last / start).toBeLessThan(5e-4)
+    // Ten minutes on, a change of one moves the waterline by under half a pixel more than the step would have:
+    // each swell's phase is integrated, so a new frequency changes only the future.
+    const old = settled()
+    for (let step = 0; step < 12000; step++) stepWater(old, rest, .05)
+    const kept = structuredClone(old)
+    stepWater(kept, rest, FRAME)
+    stepWater(old, { ...rest, tension: 41 }, FRAME)
+    expect(Math.max(...Array.from(old.eta, (height, ray) => Math.abs(height - kept.eta[ray])))).toBeLessThan(.5)
+  })
+
+  test('a released orb floats on the waterline while the others take on the index of water', () => {
+    const floating = settled({ selected: 0 })
+    const view = [...floatView(floating, rest, 0)]
+    ;[94, LEVEL - heightAt(floating, 94), 30, .75, 1].forEach((value, slot) => expect(view[slot]).toBeCloseTo(value, 9))
+    for (const orb of [1, 2, 3]) expect(Math.abs(floatView(floating, rest, orb)[3] - 1)).toBeLessThan(1e-3)
+    // Animated, the lift rises without overshoot and reaches exactly 1 within two seconds.
+    const water = settled()
+    let lift = 0
+    for (let step = 0; step < steps(2); step++) {
+      stepWater(water, { ...rest, selected: 0 }, FRAME)
+      expect(water.orbs[0]).toBeGreaterThanOrEqual(lift)
+      lift = water.orbs[0]
+    }
+    expect([water.orbs[0], water.orbs[8]]).toEqual([1, 1])
+    // Through a switch to another tool the bystanders keep the index of water.
+    for (let step = 0; step < steps(2); step++) {
+      stepWater(water, { ...rest, selected: 1 }, FRAME)
+      for (const orb of [2, 3]) expect(Math.abs(floatView(water, rest, orb)[3] - 1)).toBeLessThan(1e-3)
+    }
+    expect([water.orbs[0], water.orbs[2]]).toEqual([0, 1])
+    // A sink returns every orb to exactly 0 and to the index of the control.
+    run(water, rest, 2)
+    expect([...water.orbs]).toEqual(Array(10).fill(0))
+    for (let orb = 0; orb < 4; orb++) expect(floatView(water, rest, orb)[3]).toBe(.75)
+  })
+
+  test('an impulse surfaces as a bead in the meniscus and drains with every later impulse', () => {
+    const water = createWater()
+    expect(beadFilm(water, 1)).toBe(0)
+    release(water, .55)
+    settleWater(water, rest)
+    const [x, radius, head, birth] = water.beads.subarray(4, 8)
+    expect(x).toBeCloseTo(233, 1)
+    expect(radius).toBeCloseTo(4.2, 5)
+    expect(head).toBeCloseTo(-36 * 2.2, 4)
+    expect(birth).toBe(1)
+    expect(beadFilm(water, 1)).toBe(800)
+    for (let seq = 2; seq <= 15; seq++) release(water, .55)
+    expect(beadFilm(water, 1)).toBeGreaterThanOrEqual(30)
+    release(water, .55)
+    expect(beadFilm(water, 1)).toBeLessThan(30)
+    // Animated, the string rises from the floor at the Davies-Taylor speed and plunks as its head arrives, 12.0 s on.
+    const rising = settled()
+    release(rising, .55)
+    let arrival = 0
+    for (let step = 1; !arrival && step < steps(20); step++) {
+      stepWater(rising, rest, FRAME)
+      const moved = velocities(rising).some((velocity) => velocity !== 0)
+      if (rising.beads[6] <= 0) arrival = step * FRAME
+      expect(moved).toBe(arrival > 0)
+    }
+    expect(Math.abs(arrival - 515 / (2 / 3 * Math.sqrt(981 * 4.2)))).toBeLessThan(FRAME)
+    expect(arrival).toBeGreaterThan(12)
+    expect(arrival).toBeLessThan(12.1)
+    // A settle that completes a string surfaces it with no plunk: every mode is at rest.
+    release(rising, 1.3)
+    run(rising, rest, 4)
+    settleWater(rising, rest)
+    expect(rising.beads[10]).toBeCloseTo(-36 * 5.2, 4)
+    expect(velocities(rising).every((velocity) => velocity === 0)).toBe(true)
+  })
+
+  test('a trace is the waterline: the tank stills and the surface reads every sample', () => {
+    for (const trace of traces) {
+      for (const stress of [false, true]) {
+        const water = settled({ trace, stress })
+        expect(water.rain).toBe(0)
+        const mean = trace.reduce((sum, sample) => sum + sample) / trace.length
+        const gain = Math.min(2, 16 / Math.max(...trace.map((sample) => Math.abs(sample - mean))))
+        trace.forEach((sample, index) => {
+          let series = 0
+          for (let mode = 0; mode < MODES; mode++) series += water.rest[mode] * Math.cos(Math.PI * (mode + 1) * (index + .5) / 48)
+          expect(Math.abs(series - gain * (sample - mean))).toBeLessThan(1e-5)
+          expect(Math.abs(heightAt(water, (index + .5) * TANK.width / 48) - gain * (sample - mean))).toBeLessThan(.4)
+        })
+      }
+    }
+    expect(settled().rest.every((value) => value === 0)).toBe(true)
+    // Animated, the rain eases away while the trace is shown, and comes back when it is not.
+    const water = settled({ stress: true })
+    run(water, { ...rest, stress: true, trace: traces[1] }, 6)
+    expect(water.rain).toBeLessThan(1e-4)
+    run(water, { ...rest, stress: true }, 6)
+    expect(water.rain).toBeGreaterThan(.109)
+    expect(water.rest.every((value) => value === 0)).toBe(true)
   })
 })

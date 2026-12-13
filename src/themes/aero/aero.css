@@ -1,0 +1,73 @@
+/* Hind, latin only and woff2 only: the two weights the tank sets its type in. */
+@font-face {
+  font-family: 'Hind'; font-style: normal; font-display: swap; font-weight: 400;
+  src: url('@fontsource/hind/files/hind-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Hind'; font-style: normal; font-display: swap; font-weight: 600;
+  src: url('@fontsource/hind/files/hind-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* Ink straight on sky and water. The canvas paints every surface; nothing here is a fill, a shadow or a blur. */
+.aero-os {
+  --aero-ink: #0d0d0d;
+  --aero-sans: "Hind", "Segoe UI", "Frutiger", "Myriad Pro", system-ui, sans-serif;
+  --aero-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --aero-lift: 0;
+  position: absolute; inset: 0; overflow: hidden; isolation: isolate; color-scheme: light;
+  color: var(--aero-ink); font: 400 13px/1.35 var(--aero-sans); font-variant-numeric: tabular-nums;
+}
+.aero-tank { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.aero-os :is(button, input):disabled { opacity: 1; cursor: default; }
+.aero-os :is(button, input):focus-visible { outline: 2px solid var(--aero-ink); outline-offset: 2px; }
+
+.aero-head { position: absolute; top: 54px; left: 18px; right: 18px; pointer-events: none; }
+/* One line, set left: the sun's track at x 283 rises through the right of the kicker band, so the type stays clear of it. */
+.aero-head > p { display: flex; gap: 1em; font: 400 11px/1 var(--aero-sans); }
+.aero-head h2 { margin-top: 7px; font: 400 48px/.9 var(--aero-sans); letter-spacing: -.02em; }
+.aero-head h2 span { font-weight: 600; }
+.aero-readout { display: block; margin-top: 9px; font: 400 12px/1 var(--aero-sans); white-space: nowrap; }
+
+/* The launchers are the orbs the renderer draws: round hit areas over the spheres, captioned below. */
+.aero-orbs { position: absolute; inset: 0; pointer-events: none; }
+.aero-os[data-active] .aero-orbs { visibility: hidden; }
+.aero-orb { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; pointer-events: auto; }
+.aero-orb span { position: absolute; left: 50%; top: calc(100% + 8px); translate: -50% 0; font: 600 13px/1 var(--aero-sans); white-space: nowrap; }
+.aero-orb:hover:enabled span { text-decoration: underline 2px; text-underline-offset: 3px; }
+
+/* The tool, set in the clear water under the float. It shows once the float is most of the way up. */
+.aero-column {
+  position: absolute; left: 38.5px; top: 334px; width: 300px; height: 352px; display: flex; flex-direction: column; gap: 8px;
+  opacity: calc(var(--aero-lift) * 2.5 - 1.5);
+}
+.aero-column[inert] { pointer-events: none; }
+.aero-column header { display: flex; align-items: center; justify-content: space-between; height: 40px; }
+.aero-column h3 { font: 600 22px/1.1 var(--aero-sans); }
+.aero-column button { min-width: 44px; min-height: 40px; padding: 0 10px; border-bottom: 2px solid; font: 600 12px/1 var(--aero-sans); }
+/* A heavier rule grows into the box: a clear top border of half its growth keeps the label where it was. */
+.aero-column button:hover:enabled { border-top: 2px solid #0000; border-bottom-width: 4px; }
+.aero-column button[aria-pressed="true"] { border-top: 4px solid #0000; border-bottom-width: 6px; }
+/* One focus mark per control. A button's outline lies on its own rule; a text field's rule thickens, and its outline
+   stays, clear, so forced colours still draw it. */
+.aero-column button:focus-visible { outline-offset: -2px; }
+.aero-column input:not([type="range"]):focus-visible { outline-color: #0000; padding-top: 2px; border-bottom-width: 4px; }
+.aero-column :is(form, [role="group"]) { display: flex; gap: 4px; }
+.aero-column [role="group"] button { flex: 1; padding: 0; }
+.aero-column input:not([type="range"]) { width: 100%; height: 44px; border: 0; border-bottom: 2px solid; background: none; font: 400 16px/1 var(--aero-mono); }
+.aero-column form input { flex: 1; width: auto; min-width: 0; }
+.aero-column p strong { font: 400 56px/64px var(--aero-sans); letter-spacing: -.03em; }
+.aero-column :is(output, time, li span) { font: 400 11px/1.5 var(--aero-mono); }
+.aero-column :is(ol, ul) { flex: 1; min-height: 0; margin: 0 -4px; padding: 4px; overflow: auto; list-style: none; scrollbar-width: thin; }
+.aero-column ol li { padding: 3px 0; font: 400 11.5px/1.4 var(--aero-mono); overflow-wrap: anywhere; }
+.aero-column li > button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 34px; border-bottom-width: 1px; text-align: left; }
+.aero-column li div { display: flex; flex-direction: column; align-items: start; gap: 6px; padding: 6px 0; }
+.aero-column li div button { min-height: 32px; }
+.aero-column li p { padding: 0 10px; }
+.aero-column input[type="range"] { width: 100%; height: 32px; appearance: none; background: linear-gradient(currentColor, currentColor) 50% / 100% 2px no-repeat; }
+.aero-column input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; appearance: none; border: 0; border-radius: 50%; background: var(--aero-ink); }
+.aero-column input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--aero-ink); }
+@media (forced-colors: active) {
+  .aero-column { background: Canvas; }
+}

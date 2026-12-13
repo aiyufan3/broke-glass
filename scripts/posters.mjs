@@ -129,7 +129,9 @@ function raster(specimen, x, y, width, height, ink) {
 function silhouettes({ ground, ink }) {
   const column = 1280 / specimens.length
   const scale = Math.min(1, column / 256)
-  const plates = specimens.map((specimen, position) => tag('g', { transform: `translate(${round(position * column)} 0) scale(${round(scale * 1000) / 1000})` }, [
+  // Narrower columns scale each plate about the header rule, so it keeps its margin under it, and the sheet ends where the plates do.
+  const height = Math.round(32 + 308 * scale)
+  const plates = specimens.map((specimen, position) => tag('g', { transform: `translate(${round(position * column)} ${round(32 * (1 - scale))}) scale(${round(scale * 1000) / 1000})` }, [
     '',
     raster(specimen, 20, 52, 118, 262, ink),
     display(152, 104, specimen.index, 72, ink, -.03),
@@ -143,8 +145,8 @@ function silhouettes({ ground, ink }) {
     ].join('\n')),
     '',
   ].join('\n')))
-  const dividers = specimens.slice(1).map((_, position) => rule((position + 1) * column, 32, (position + 1) * column, 340, ink))
-  return sheet(1280, 340, 'Silhouette test', `${specimens.map((specimen) => specimen.name).join(', ')} under ${filter}, sampled on a ${grid.columns} by ${grid.rows} raster and printed as a halftone.`, ground, [
+  const dividers = specimens.slice(1).map((_, position) => rule((position + 1) * column, 32, (position + 1) * column, height, ink))
+  return sheet(1280, height, 'Silhouette test', `${specimens.map((specimen) => specimen.name).join(', ')} under ${filter}, sampled on a ${grid.columns} by ${grid.rows} raster and printed as a halftone.`, ground, [
     rule(0, 32, 1280, 32, ink),
     mono(20, 21, `SILHOUETTE TEST — ${filter.toUpperCase()}`, ink, { weight: 700 }),
     mono(1260, 21, `${grid.columns} × ${grid.rows} RASTER · LEVELS STRETCHED PER PLATE · MEASURED FROM THE RUNNING APP`, ink, { 'text-anchor': 'end' }),
@@ -154,9 +156,13 @@ function silhouettes({ ground, ink }) {
 }
 
 function architecture({ ground, ink }) {
-  const node = 88
   const first = 250
   const pitch = (1200 - first - 170) / specimens.length
+  // Boxes keep a clear gutter however many engines share the rail.
+  const node = Math.min(88, round(pitch - 8))
+  // Each model's file name sets inside its own box: untracked, and smaller only if the longest would not fit.
+  const longest = Math.max(...specimens.map((specimen) => specimen.model?.length ?? 0))
+  const file = { size: Math.min(11.5, Math.floor(node / longest / .6 * 10) / 10), 'letter-spacing': 0 }
   const rail = 64
   const top = 96
   const centre = (position) => first + position * pitch + node / 2
@@ -169,7 +175,7 @@ function architecture({ ground, ink }) {
       frame(x, top, node, node, ink),
       display(x + 12, top + 70, specimen.index, 44, ink, -.03),
       mono(x, top + node + 20, specimen.label, ink, { weight: 700 }),
-      specimen.model ? mono(x, top + node + 36, specimen.model, ink, { size: 11.5 }) : '',
+      specimen.model ? mono(x, top + node + 36, specimen.model, ink, file) : '',
     ].join('\n')
   })
   const last = first + (open - 1) * pitch + node

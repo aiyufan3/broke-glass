@@ -178,6 +178,27 @@ export const paradigms = {
     type: ['Futura / Avenir Next Heavy', 'System monospace'],
     grammar: 'Draw the interface as an infinity room skinned in polka dots. A white floor of dots in saturated red, yellow, blue, green and pink recedes in true perspective to a single vanishing point, dots shrinking and crowding as they near the horizon. Four spheres float at staggered depths, each skinned in dots of one hue laid over its surface on a Fibonacci lattice, slowly turning. Selecting a sphere swells it until it fills the screen: inside, the walls carry the same dots at room scale and the tool is furniture in that room. Every command lands as a burst of new dots around the point of action, and under load the whole field pulses outward from the horizon. Nothing is bare, nothing is a rectangle, and no dot is ever square.',
   },
+  aero: {
+    name: 'AeroOS',
+    domain: 'Daylight & Refraction',
+    accent: '#2AB0FB',
+    statusBar: 'ink',
+    summary: 'Sunlit water seen in section, as a camera half under the surface sees it. Four orbs hold their depth. Release one and it rises to float on the waterline; the other three take on the index of water and are gone, and the tool is set in the clear water below.',
+    lineage: 'David Doubilet · David Hockney · geometrical optics',
+    geometry: 'A waterline, four orbs at even depths, a lit floor',
+    polarity: 'Rayleigh blue over absorption cyan, clipped white, a green shore',
+    navigation: 'Release an orb, work in the clear water, sink it back',
+    rules: ['One sun, one exposure', 'A highlight is an image of a light', 'White only where light clips'],
+    bans: ['Painted gloss', 'Backdrop blur', 'White type'],
+    controls: [
+      { label: 'Surface Tension', min: 0, max: 100, initial: 40, effect: 'Restoring force of the short waves. It sets the ripple length, the width of the caustic cells and the height of the meniscus; a change re-seats the meniscus on both walls.' },
+      { label: 'Refraction Index', min: 75, max: 114, initial: 75, effect: 'Index of the orbs against water, in hundredths. At 75 they are air, with a mirror rim. At 100 they are water and are gone. At 114 they are crown glass and barely bend anything. While a tool is open the others hold the index of water.' },
+      { label: 'Sun Altitude', min: 0, max: 90, initial: 52, unit: '°', effect: 'Height of the sun. It moves the disc and its image on every orb, reddens the light through the air mass, slants the shafts and sets how much light enters the water.' },
+    ],
+    colors: ['#8CBAFF', '#2AB0FB', '#569F3A', '#FFFFFF'],
+    type: ['Hind', 'System monospace'],
+    grammar: 'Draw the interface as sunlit water in section, seen by a camera half under the surface. Sky fills the upper third, coloured by Rayleigh scattering and ozone along the air mass and exposed once for the whole frame, so the horizon and the sun clip to white. A green shore, a single arc, stands against it. Under a dark meniscus the water takes its cyan from absorption alone and darkens with depth. Refract a sun ray through every sample of the moving surface: where the rays land is the caustic on the floor, and the shafts are the same rays met on the way down. Four spheres hold station at even depths with nothing inside them: air shows a mirror rim of total reflection, glass barely bends, and at the index of water a sphere is not there. Selecting one empties it to air and it rises in its own column to float on the waterline; the other three take on the index of water and vanish where they stand, and the tool is set in ink in the clear water beneath the float. Paint no gloss, blur nothing, and let white mean only clipped light.',
+  },
 } as const satisfies Record<string, ParadigmSpec>
 
 export type ParadigmId = keyof typeof paradigms
