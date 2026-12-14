@@ -1,278 +1,212 @@
-import { CORE, FIRST_BUD, NUCLEUS, OUTLINE_POINTS, SURFACE, bezierPoint, bezierTangent, membranePoint, vesselCurve } from './tissue'
-import type { Bezier, Cell, Tint, Tissue, Vec } from './tissue'
+import { CORE, SURFACE, arrows, figure, framed, hash, interval, silver } from './tissue'
+import type { Tissue } from './tissue'
 
-const PLUM = '#0b0714'
-const PEARL = '#efccdc'
-const CORAL = '#ff5ca8'
-const AQUA = '#9ee6d5'
+/** The ground: section hardened in potassium dichromate, seen against the lamp. */
+export const AMBER = '#c27d26'
+/** Silver chromate, opaque: what the black reaction deposits. */
+export const SILVER = '#160d06'
+/** The same silver at a third of its density over the amber, where the reaction only touched a cell. */
+const LATENT_INK = '#8c5a1c'
 const TAU = Math.PI * 2
-const VESSEL_STEPS = 26
-const tints: Record<Tint, string> = { coral: '#b3477c', aqua: '#4f8f8c', violet: '#7a62a8', rose: '#a05a7e' }
-const PLEATS = [.93, .86, .79, .72, .65] as const
 
-export type Organ =
-  | { kind: 'telemetry'; trace: readonly number[] }
-  | { kind: 'media'; frequency: number; playing: boolean; progress: number }
+type View = { velocity: number; stress: boolean }
+type Pen = Pick<Path2D, 'moveTo' | 'lineTo'>
 
-type TissueView = { time: number; cytoplasm: number; stress: boolean; organ: Organ | null }
-
-function traceOutline(ctx: CanvasRenderingContext2D, cell: Cell, breath: number, scale: number, lag: number) {
-  ctx.beginPath()
-  for (let step = 0; step < OUTLINE_POINTS; step++) {
-    const point = membranePoint(cell, step / OUTLINE_POINTS * TAU, breath, scale, lag)
-    if (step) ctx.lineTo(point.x, point.y)
-    else ctx.moveTo(point.x, point.y)
+/**
+ * Traces a line as a filled outline, down one side and back up the other, so its width can change at
+ * every vertex: the taper, the pen's pressure, a varicosity, a bead. `line` holds x, y and width per vertex.
+ * The outline is only ever filled, and a fill closes it.
+ */
+export function outline(shape: Pen, line: number[]) {
+  const count = line.length / 3
+  const side: number[] = []
+  for (let k = 0; k < count; k++) {
+    const a = Math.max(0, k - 1) * 3
+    const b = Math.min(count - 1, k + 1) * 3
+    const dx = line[b] - line[a]
+    const dy = line[b + 1] - line[a + 1]
+    const scale = line[k * 3 + 2] / 2 / (Math.hypot(dx, dy) || 1)
+    side.push(-dy * scale, dx * scale)
   }
-  ctx.closePath()
+  shape.moveTo(line[0] + side[0], line[1] + side[1])
+  for (let k = 1; k < count; k++) shape.lineTo(line[k * 3] + side[k * 2], line[k * 3 + 1] + side[k * 2 + 1])
+  for (let k = count; k--;) shape.lineTo(line[k * 3] - side[k * 2], line[k * 3 + 1] - side[k * 2 + 1])
 }
 
-function paintBackdrop(ctx: CanvasRenderingContext2D, breath: number) {
-  ctx.fillStyle = PLUM
-  ctx.fillRect(0, 0, SURFACE.width, SURFACE.height)
-  for (const [x, y, radius, color] of [[271, 150, 300, '#3a2450'], [38, 443, 330, '#4a2c46'], [313, 602, 300, '#24414a']] as const) {
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius)
-    glow.addColorStop(0, `${color}a6`)
-    glow.addColorStop(1, `${color}00`)
-    ctx.fillStyle = glow
-    ctx.fillRect(0, 0, SURFACE.width, SURFACE.height)
-  }
-  paintHostMembrane(ctx, breath)
-  paintMotes(ctx, breath)
-}
-
-function paintHostMembrane(ctx: CanvasRenderingContext2D, breath: number) {
-  ctx.strokeStyle = PEARL
-  ctx.lineWidth = .8
-  for (const [scale, alpha, lag] of [[1, .17, 0], [.955, .1, 1.4]] as const) {
-    ctx.globalAlpha = alpha
-    ctx.beginPath()
-    for (let step = 0; step <= 96; step++) {
-      const theta = step / 96 * TAU
-      const radius = scale * (1 + .06 * Math.sin(2 * theta + 1.1 + (breath - lag) * .31) + .045 * Math.sin(3 * theta + 4 + (breath - lag) * .23) + .03 * Math.sin(5 * theta + 2.2))
-      const x = 190 + Math.cos(theta) * 176 * radius + Math.sin(theta * 2) * 14
-      const y = 462 + Math.sin(theta) * 338 * radius
-      if (step) ctx.lineTo(x, y)
-      else ctx.moveTo(x, y)
+function paintCell(ctx: CanvasRenderingContext2D, tissue: Tissue, index: number) {
+  const cell = tissue.cells[index]
+  const { soma, extent, spec } = cell
+  const { pieces, spines } = cell.lens ? framed(cell, index, tissue.arbor) : cell
+  const { s, x, y } = figure(cell.lens ? index : CORE)
+  // A magnified cell is drawn through the canvas transform, but the pen keeps its weight: its widths and
+  // spines grow by the square root of the magnification, not by all of it.
+  const pen = 1 / Math.sqrt(s)
+  const black = new Path2D()
+  const brown = new Path2D()
+  let line: number[] = []
+  let latent = false
+  // Whether the line being traced began where the deposit broke off, rather than where its branch begins.
+  let broken = false
+  let branch = 0
+  let bead = 0
+  const close = (tail: boolean) => {
+    if (line.length > 3) {
+      // A latent fragment tapers to nothing at both ends. A black process leaves its parent in a round
+      // joint; a grain thrown down in the front is a spindle, fine wherever the deposit breaks off.
+      if (latent) line[2] = line[line.length - 1] = .3
+      else {
+        if (broken) line[2] *= .3
+        else {
+          black.moveTo(line[0] + line[2] / 2, line[1])
+          black.arc(line[0], line[1], line[2] / 2, 0, TAU, true)
+        }
+        if (tail) line[line.length - 1] *= .3
+      }
+      outline(latent ? brown : black, line)
     }
-    ctx.stroke()
+    line = []
   }
-}
-
-function paintMotes(ctx: CanvasRenderingContext2D, breath: number) {
-  ctx.fillStyle = '#f4caec'
-  for (let mote = 0; mote < 53; mote++) {
-    const sway = breath * .18 + mote
-    ctx.globalAlpha = .2 + (mote % 5) * .06
-    const size = mote % 10 === 0 ? 1.8 : .8
-    ctx.fillRect(39 + (mote * 134.72) % 300 + Math.sin(sway) * 3, 156 + (mote * 133.3) % 476 + Math.cos(sway * .8) * 3, size, size)
+  for (let at = 0; at < pieces.length; at += 7) {
+    const ax = pieces[at]
+    const ay = pieces[at + 1]
+    const bx = pieces[at + 2]
+    const by = pieces[at + 3]
+    const p = pieces[at + 5]
+    if (ax !== pieces[at - 5] || ay !== pieces[at - 4]) {
+      close(false)
+      broken = false
+      branch = hash(ax, ay)
+      bead = 6 + 4 * branch
+    }
+    // One grain per 4.5 px of process as drawn, at any magnification. Near the front a grain is black or
+    // bare; where the silver has only touched the cell the deposit breaks up toward the end of its reach:
+    // shorter pieces, longer gaps.
+    let grain = Math.sin(Math.floor(p * s / 4.5) * 91.7 + branch * 1e3) * 4e4
+    grain -= Math.floor(grain)
+    const density = silver(cell, p, grain)
+    const shown = density === 1 || density > 0 && grain >= Math.max(0, p / extent - .4) * 1.5
+    if (!shown || density < 1 !== latent) {
+      // The line breaks off here; the next begins after the break, unless nothing had been traced yet.
+      if (!shown || line.length) {
+        close(true)
+        broken = true
+      }
+      latent = density < 1
+    }
+    if (!shown) continue
+    // A latent deposit is beaded, as an incomplete impregnation is, and finer all along.
+    const width = latent ? Math.max(.35, pieces[at + 4] * .5 * (.7 + .3 * Math.cos(TAU * p / bead))) : pieces[at + 4] * pen
+    if (!line.length) line.push(ax, ay, width)
+    line.push(bx, by, width)
+    // A varicosity is round: a bead on the collateral's thread.
+    if (!latent && pieces[at + 6] === 1 && pieces[at + 4] > 1.5) {
+      black.moveTo(bx + width / 2, by)
+      black.arc(bx, by, width / 2, 0, TAU, true)
+    }
   }
-}
-
-function paintVessel(ctx: CanvasRenderingContext2D, curve: Bezier, pulses: readonly number[], breath: number, index: number, alpha: number) {
-  const gradient = ctx.createLinearGradient(curve[0].x, curve[0].y, curve[3].x, curve[3].y)
-  gradient.addColorStop(0, CORAL)
-  gradient.addColorStop(.5, '#c2a1d7')
-  gradient.addColorStop(1, AQUA)
-  ctx.strokeStyle = gradient
+  close(false)
+  // Spines only where the reaction has taken the cell; a head on some.
+  const stems = new Path2D()
+  for (let at = 0; at < spines.length; at += 6) {
+    if (silver(cell, spines[at + 4]) < 1) continue
+    const tx = spines[at] + pen * (spines[at + 2] - spines[at])
+    const ty = spines[at + 1] + pen * (spines[at + 3] - spines[at + 1])
+    stems.moveTo(spines[at], spines[at + 1])
+    stems.lineTo(tx, ty)
+    if (spines[at + 5]) {
+      black.moveTo(tx + .55 * pen, ty)
+      black.arc(tx, ty, .55 * pen, 0, TAU, true)
+    }
+  }
+  // The soma: black once the front is half way through it, a smaller brown one where the silver only touched.
+  const body = silver(cell, 0)
+  if (body) {
+    const [shape, k] = body < 1 ? [brown, .82] : [black, 1]
+    for (let at = 0; at < soma.length; at += 2) shape[at ? 'lineTo' : 'moveTo'](spec.x + k * (soma[at] - spec.x), spec.y + k * (soma[at + 1] - spec.y))
+  }
+  ctx.save()
+  ctx.transform(s, 0, 0, s, x, y)
+  ctx.lineWidth = .5 / s
   ctx.lineCap = 'round'
-  let previous = curve[0]
-  for (let step = 1; step <= VESSEL_STEPS; step++) {
-    const t = step / VESSEL_STEPS
-    const point = bezierPoint(curve, t)
-    // Peristalsis: the wall dilates in a short Gaussian band around each pulse.
-    let dilation = 0
-    for (const pulse of pulses) dilation += Math.exp(-(((t - pulse) / .07) ** 2))
-    ctx.lineWidth = 2.3 - t * 1.25 + dilation * 3
-    ctx.globalAlpha = alpha * Math.min(1, .62 + dilation * .5)
-    ctx.beginPath()
-    ctx.moveTo(previous.x, previous.y)
-    ctx.lineTo(point.x, point.y)
-    ctx.stroke()
-    previous = point
-  }
-
-  ctx.lineWidth = .7
-  ctx.globalAlpha = alpha * .42
-  ctx.beginPath()
-  for (const [t, side] of [[.3, 1], [.52, -1], [.74, 1]] as const) {
-    const origin = bezierPoint(curve, t)
-    const tangent = bezierTangent(curve, t)
-    const sway = Math.sin(breath * .7 + index * 1.7 + t * 9) * 4
-    const reach = 15 + ((index * 7 + t * 31) % 11)
-    const normal: Vec = { x: -tangent.y * side, y: tangent.x * side }
-    ctx.moveTo(origin.x, origin.y)
-    ctx.quadraticCurveTo(
-      origin.x + normal.x * reach * .7 + tangent.x * reach * .5, origin.y + normal.y * reach * .7 + tangent.y * reach * .5,
-      origin.x + normal.x * reach + tangent.x * (reach * .2 + sway), origin.y + normal.y * reach + tangent.y * (reach * .2 + sway),
-    )
-  }
-  ctx.stroke()
-
-  ctx.fillStyle = '#d6fff0'
-  for (const pulse of pulses) {
-    const point = bezierPoint(curve, pulse)
-    ctx.globalAlpha = alpha * Math.min(1, (1 - pulse) * 6)
-    ctx.beginPath()
-    ctx.arc(point.x, point.y, 3.1, 0, TAU)
-    ctx.fill()
-  }
+  ctx.strokeStyle = SILVER
+  ctx.stroke(stems)
+  ctx.fillStyle = LATENT_INK
+  ctx.fill(brown)
+  ctx.fillStyle = SILVER
+  ctx.fill(black)
+  ctx.restore()
 }
 
-function paintCell(ctx: CanvasRenderingContext2D, cell: Cell, breath: number, view: TissueView, role: 'cell' | 'nucleus' | 'bud') {
-  const alpha = 1 - cell.dim * .68
-  const swollen = Math.min(1, cell.swell)
-  const reach = Math.max(cell.rx, cell.ry)
-
-  traceOutline(ctx, cell, breath, 1, 0)
-  const body = ctx.createRadialGradient(cell.x - cell.rx * .18, cell.y + cell.ry * .22, 0, cell.x, cell.y, reach * 1.05)
-  const density = Math.round((.2 + view.cytoplasm * .62) * (1 - swollen * .12) * 255).toString(16).padStart(2, '0')
-  body.addColorStop(0, `${tints[cell.spec.tint]}${density}`)
-  body.addColorStop(1, swollen > .2 ? `#1d1229${density}` : `${tints[cell.spec.tint]}26`)
-  ctx.globalAlpha = alpha
-  ctx.fillStyle = swollen > .5 ? '#170e22' : PLUM
-  ctx.fill()
-  ctx.fillStyle = body
-  ctx.fill()
-
-  // Pleats lag the membrane's breath, so the ripple travels inward. A swollen organ keeps them near the rim.
-  ctx.strokeStyle = PEARL
-  ctx.lineWidth = .6
-  PLEATS.forEach((depth, index) => {
-    const scale = 1 - (1 - depth) * (role === 'bud' ? .8 : 1 - swollen * .72)
-    ctx.globalAlpha = alpha * (.36 - index * .055)
-    traceOutline(ctx, cell, breath, scale, (index + 1) * .42)
-    ctx.stroke()
-  })
-
-  if (role !== 'bud') {
-    const inner = .56 + swollen * .36
-    ctx.globalAlpha = alpha * .34
-    ctx.beginPath()
-    for (const theta of cell.spines) {
-      const from = membranePoint(cell, theta, breath, inner, 1.6)
-      const to = membranePoint(cell, theta, breath, 1.05)
-      ctx.moveTo(from.x, from.y)
-      ctx.lineTo(to.x, to.y)
-    }
-    ctx.stroke()
-    ctx.fillStyle = PEARL
-    ctx.globalAlpha = alpha * .8
-    for (const theta of cell.spines) {
-      const tip = membranePoint(cell, theta, breath, 1.05)
-      const pore = membranePoint(cell, theta, breath, (inner + 1) / 2, .8)
-      ctx.fillRect(tip.x - .9, tip.y - .9, 1.8, 1.8)
-      ctx.fillRect(pore.x - .6, pore.y - .6, 1.2, 1.2)
-    }
-  }
-
-  ctx.strokeStyle = cell.flash > .05 ? AQUA : PEARL
-  ctx.lineWidth = 1.2 + cell.flash * 1.4
-  ctx.globalAlpha = alpha * (.82 + cell.flash * .18)
-  traceOutline(ctx, cell, breath, 1, 0)
-  ctx.stroke()
-  ctx.lineWidth = .6
-  ctx.globalAlpha = alpha * .42
-  traceOutline(ctx, cell, breath, 1.045, .2)
-  ctx.stroke()
-
-  if (role === 'nucleus') {
-    ctx.strokeStyle = AQUA
-    ctx.lineWidth = .8
-    for (const scale of [.2, .31, .42]) {
-      ctx.globalAlpha = .7 - scale
-      ctx.beginPath()
-      ctx.ellipse(cell.x, cell.y - cell.ry * .34, cell.rx * scale, cell.ry * scale * .8, .3, 0, TAU)
-      ctx.stroke()
-    }
-  }
-  if (view.stress && role === 'cell') {
-    ctx.strokeStyle = CORAL
-    ctx.lineWidth = .8
-    ctx.globalAlpha = alpha * (.35 + .3 * Math.sin(view.time * .012))
-    traceOutline(ctx, cell, breath * 1.7, 1.09 + .012 * Math.sin(view.time * .009), 0)
-    ctx.stroke()
-  }
-}
-
-function paintFilament(ctx: CanvasRenderingContext2D, cell: Cell, trace: readonly number[], breath: number) {
-  const low = Math.min(...trace)
-  const span = Math.max(.6, Math.max(...trace) - low)
-  const left = cell.x - cell.rx * .76
-  const width = cell.rx * 1.52
-  const base = cell.y + cell.ry * .2
-  ctx.strokeStyle = AQUA
-  ctx.fillStyle = AQUA
+function paintArrows(ctx: CanvasRenderingContext2D, tissue: Tissue, spacing: number) {
+  const index = tissue.black
+  const cell = tissue.cells[index]
+  const { s, x, y } = figure(cell.lens ? index : CORE)
+  const marks = arrows(cell, spacing, cell.lens ? framed(cell, index, tissue.arbor).pieces : cell.pieces)
+  ctx.strokeStyle = SILVER
+  ctx.lineWidth = .8
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  let previous: Vec | null = null
-  for (let index = 0; index < trace.length; index++) {
-    const t = index / (trace.length - 1)
-    const point: Vec = { x: left + t * width, y: base - ((trace[index] - low) / span - .5) * 62 + Math.sin(breath * .6 + t * 5) * 2.5 }
-    if (previous) {
-      ctx.lineWidth = .7 + t * 2
-      ctx.globalAlpha = .35 + t * .65
-      ctx.beginPath()
-      ctx.moveTo(previous.x, previous.y)
-      ctx.lineTo(point.x, point.y)
-      ctx.stroke()
-    }
-    previous = point
-  }
-  if (!previous) return
-  ctx.globalAlpha = 1
   ctx.beginPath()
-  ctx.arc(previous.x, previous.y, 3.6, 0, TAU)
+  for (let at = 0; at < marks.length; at += 4) {
+    const dx = marks[at + 2]
+    const dy = marks[at + 3]
+    // A small shafted arrow set clear of the process, pointing the way the impulse runs. On a magnified
+    // cell it stands where the process is drawn, at its own size.
+    const tx = s * marks[at] + x - dy * 7 + dx * 3.5
+    const ty = s * marks[at + 1] + y + dx * 7 + dy * 3.5
+    ctx.moveTo(tx - dx * 7, ty - dy * 7)
+    ctx.lineTo(tx, ty)
+    ctx.moveTo(tx - dx * 2.2 - dy * 1.3, ty - dy * 2.2 + dx * 1.3)
+    ctx.lineTo(tx, ty)
+    ctx.lineTo(tx - dx * 2.2 + dy * 1.3, ty - dy * 2.2 - dx * 1.3)
+  }
+  ctx.stroke()
+}
+
+function paintCrystals(ctx: CanvasRenderingContext2D, crystals: readonly number[]) {
+  // Needles of silver chromate in a crust: each a sharp sliver, widest at its middle.
+  ctx.fillStyle = SILVER
+  ctx.beginPath()
+  for (let at = 0; at < crystals.length; at += 5) {
+    const [x, y, angle, length, width] = crystals.slice(at, at + 5)
+    const [dx, dy] = [Math.cos(angle) * length / 2, Math.sin(angle) * length / 2]
+    const [nx, ny] = [-Math.sin(angle) * width / 2, Math.cos(angle) * width / 2]
+    ctx.moveTo(x - dx, y - dy)
+    ctx.lineTo(x + nx, y + ny)
+    ctx.lineTo(x + dx, y + dy)
+    ctx.lineTo(x - nx, y - ny)
+  }
   ctx.fill()
 }
 
-/** Resonance rings: closed curves whose standing-wave order follows the track's pitch. */
-function paintResonance(ctx: CanvasRenderingContext2D, cell: Cell, organ: Extract<Organ, { kind: 'media' }>, time: number) {
-  const centre = { x: cell.x + cell.rx * .4, y: cell.y - cell.ry * .1 }
-  const order = Math.round(organ.frequency / 11)
-  const drive = organ.playing ? Math.sin(time * .0052) : .22
-  ctx.strokeStyle = AQUA
-  ctx.lineWidth = .9
-  for (let ring = 0; ring < 6; ring++) {
-    const radius = 11 + ring * 8
-    ctx.globalAlpha = .82 - ring * .11
-    ctx.beginPath()
-    for (let step = 0; step <= 90; step++) {
-      const theta = step / 90 * TAU
-      const wobble = 1 + .09 * drive * Math.sin(order * theta + ring * .9) * (ring + 1) / 4
-      const x = centre.x + Math.cos(theta) * radius * wobble
-      const y = centre.y + Math.sin(theta) * radius * wobble * .82
-      if (step) ctx.lineTo(x, y)
-      else ctx.moveTo(x, y)
-    }
-    ctx.stroke()
+/** The slide without its arrows, kept per canvas: an impulse that only moves the arrows is a blit and a stroke. */
+const layers = new WeakMap<HTMLCanvasElement, { layer: HTMLCanvasElement; key: string }>()
+
+export function paintTissue(ctx: CanvasRenderingContext2D, tissue: Tissue, view: View) {
+  const { canvas } = ctx
+  const key = [view.stress, canvas.width, canvas.height, tissue.arbor, ...tissue.cells.flatMap((cell) => [cell.front, cell.extent, cell.lens])].join()
+  let cache = layers.get(canvas)
+  if (!cache) layers.set(canvas, cache = { layer: document.createElement('canvas'), key: '' })
+  const { layer } = cache
+  if (cache.key !== key) {
+    cache.key = key
+    // Sizing the layer clears it, so a pixel the ground only partly covers at the edge never builds up.
+    layer.width = canvas.width
+    layer.height = canvas.height
+    const paint = layer.getContext('2d')!
+    paint.setTransform(ctx.getTransform())
+    paint.fillStyle = AMBER
+    paint.fillRect(0, 0, SURFACE.width, SURFACE.height)
+    if (view.stress) paintCrystals(paint, tissue.crystals)
+    // The cells the silver only touched first, then the ones it is taking, so black lies over brown.
+    const order = tissue.cells.map((_, index) => index).sort((a, b) => tissue.cells[a].front - tissue.cells[b].front)
+    for (const index of order) paintCell(paint, tissue, index)
   }
-  const angle = organ.progress * TAU - Math.PI / 2
-  ctx.fillStyle = CORAL
-  ctx.globalAlpha = 1
-  ctx.beginPath()
-  ctx.arc(centre.x + Math.cos(angle) * 58, centre.y + Math.sin(angle) * 58 * .82, 3.4, 0, TAU)
-  ctx.fill()
-}
-
-export function paintTissue(ctx: CanvasRenderingContext2D, tissue: Tissue, view: TissueView) {
-  const { breath, cells } = tissue
-  ctx.globalAlpha = 1
-  paintBackdrop(ctx, breath)
-
-  tissue.vessels.forEach((vessel, index) => {
-    const pulses = tissue.pulses.filter((pulse) => pulse.vessel === index).map((pulse) => pulse.t)
-    const alpha = (1 - cells[vessel.to].dim * .5) * (vessel.from === CORE ? .7 : 1)
-    paintVessel(ctx, vesselCurve(tissue, index), pulses, breath, index, alpha)
-  })
-
-  // The swollen organ is drawn last so that it lies over the cells it has pushed aside.
-  const order = cells.map((_, index) => index).sort((a, b) => cells[a].swell - cells[b].swell)
-  for (const index of order) paintCell(ctx, cells[index], breath, view, index === NUCLEUS ? 'nucleus' : index >= FIRST_BUD ? 'bud' : 'cell')
-
-  if (view.organ && tissue.selected >= 0 && tissue.swell > .8) {
-    const organCell = cells[tissue.selected]
-    if (view.organ.kind === 'telemetry') paintFilament(ctx, organCell, view.organ.trace, breath)
-    else paintResonance(ctx, organCell, view.organ, view.time)
-  }
-  ctx.globalAlpha = 1
+  // Cleared first, so a pixel the ground only partly covers at the edge never builds up over frames.
+  const transform = ctx.getTransform()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(layer, 0, 0)
+  ctx.setTransform(transform)
+  paintArrows(ctx, tissue, interval(view.velocity))
 }

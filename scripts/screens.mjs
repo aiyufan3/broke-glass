@@ -51,8 +51,10 @@ const focus = {
     await page.waitForTimeout(1400)
   },
   wetware: async (page) => {
-    await nudge(page, 'Synapse Speed', ['ArrowRight', 'ArrowLeft'])
-    await page.waitForTimeout(420)
+    // Touched while it holds the silver, the core fires: caught half an isochrone on, its arrows between two stations.
+    await page.locator('.focus-device .wet-core').click()
+    await page.mouse.move(4, 4)
+    await page.waitForTimeout(230)
   },
   quantum: async (page) => {
     await nudge(page, 'RGB Dispersion', ['ArrowRight', 'ArrowRight'])

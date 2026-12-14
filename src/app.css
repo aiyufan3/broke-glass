@@ -168,7 +168,7 @@ button { cursor: pointer; }
 }
 .dna-fader__scale i { font-style: normal; }
 .dna-fader small { margin-top: 5px; max-width: 58ch; color: var(--lab-ash); font-size: 11.5px; line-height: 1.4; }
-.dna-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--lab-rule); }
+.dna-swatches { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--lab-rule); }
 .dna-swatches button { min-width: 0; border-right: 1px solid var(--lab-rule); color: var(--lab-chalk); }
 .dna-swatches button:last-child { border-right: 0; }
 .dna-swatches i { display: block; height: 30px; border-bottom: 1px solid var(--lab-rule); }

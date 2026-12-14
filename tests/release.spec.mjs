@@ -1,5 +1,5 @@
 import { test as base, expect } from '@playwright/test'
-import { CHAMBER, createTissue, organSlack } from '../src/themes/wetware/tissue.ts'
+import { CORE, LETTERS, SOMATA, createTissue, figure, framed } from '../src/themes/wetware/tissue.ts'
 
 const test = base.extend({
   page: async ({ page }, use) => {
@@ -24,7 +24,7 @@ const log = (page) => page.getByRole('log', { name: 'Console logs' })
 const style = (page, selector, property) => page.locator(selector).first().evaluate((el, property) => getComputedStyle(el).getPropertyValue(property), property)
 const frame = (page, selector) => page.locator(selector).first().evaluate((canvas) => canvas.toDataURL())
 const park = (page) => page.mouse.move(6, 6)
-const tools = ['.field-workspace', '.wet-organ', '.quantum-workspace', '.tel-bay', '.spatial-chamber', '.strata-gallery', '.infinity-room', '.aero-column']
+const tools = ['.field-workspace', '.wet-legend', '.quantum-workspace', '.tel-bay', '.spatial-chamber', '.strata-gallery', '.infinity-room', '.aero-column']
 const fullCanvases = ['.field-map', '.wet-tissue', '.quantum-sky', '.spatial-corridor', '.strata-section', '.infinity-field', '.aero-tank']
 
 /** sRGB channels, 0 to 255, of the first colour in a computed value: rgb(…) or color(srgb …). */
@@ -298,12 +298,9 @@ test('all twenty-four engine controls change what their engine draws', async ({ 
 
   await switchTo(page, 1)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expectRedraw(page, '.wet-tissue', () => drag(page, 'Membrane Pulse', 'max'))
-  await expectRedraw(page, '.wet-tissue', () => drag(page, 'Cytoplasm Opacity', 'min'))
-  const resting = await frame(page, '.wet-tissue')
-  await drag(page, 'Synapse Speed', 'min')
-  await expect.poll(() => frame(page, '.wet-tissue'), { intervals: [10, 30, 60] }).not.toBe(resting)
-  await expect.poll(() => frame(page, '.wet-tissue')).toBe(resting)
+  await expectRedraw(page, '.wet-tissue', () => drag(page, 'Impregnation', 'max'))
+  await expectRedraw(page, '.wet-tissue', () => drag(page, 'Arborisation', 'min'))
+  await expectRedraw(page, '.wet-tissue', () => drag(page, 'Conduction Velocity', 'max'))
 
   await switchTo(page, 2)
   await expectRedraw(page, '.quantum-sky', () => drag(page, 'Particle Count', 'min'))
@@ -361,16 +358,98 @@ test('all twenty-four engine controls change what their engine draws', async ({ 
   await expect(reading).toContainText('Sun 0° · 0% transmitted')
 })
 
-test('an excited body repels its neighbour and tethered cells follow the tissue engine', async ({ page }) => {
+test('an excited body repels its neighbour, and the silver moves to the cell that is selected', async ({ page }) => {
   await page.goto('./#field')
   await page.locator('.field-node').first().hover()
   // The neighbour is pushed away along the line between the two wells, whichever way that points.
   await expect.poll(() => page.locator('.field-node').nth(1).evaluate((el) => Math.hypot(...`${el.style.translate || '0'} 0`.split(' ').slice(0, 2).map(parseFloat)))).toBeGreaterThan(2)
   await switchTo(page, 1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // The core is taken whole: its soma is silver black; a cell the silver only touched is brown.
+  const soma = (x, y) => page.locator('.wet-tissue').evaluate((canvas, [x, y]) => {
+    const ratio = canvas.width / 377
+    const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })
+    copy.drawImage(canvas, Math.round(x * ratio), Math.round(y * ratio), 1, 1, 0, 0, 1, 1)
+    return [...copy.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+  }, [x, y])
+  const [cellA, core] = [SOMATA[0], SOMATA[CORE]]
+  expect((await soma(core.x, core.y))[0]).toBeLessThan(40)
+  expect((await soma(cellA.x, cellA.y))[0]).toBeGreaterThan(100)
+  // Brown, not bare: the latent silver, #8c5a1c, against the amber ground, #c27d26.
+  const [red, green] = await soma(cellA.x, cellA.y)
+  expect(red).toBeGreaterThanOrEqual(125)
+  expect(red).toBeLessThanOrEqual(155)
+  expect(green).toBeLessThan(100)
+  // Touched while it holds the silver, the core fires: its arrows move on by one isochrone and come back
+  // to the same frame. No tool opens.
+  const resting = await frame(page, '.wet-tissue')
+  await page.getByRole('button', { name: 'Agent Core', exact: true }).click()
+  await expect.poll(() => frame(page, '.wet-tissue'), { intervals: [10, 30, 60] }).not.toBe(resting)
+  await expect.poll(() => frame(page, '.wet-tissue')).toBe(resting)
+  await expect(page.locator('.wet-legend')).toHaveCount(0)
   await page.locator('.wet-cell').first().click()
-  await expect.poll(() => page.locator('.wet-cell').nth(1).evaluate((el) => parseFloat(el.style.translate) || 0)).toBeGreaterThan(60)
-  await expect.poll(() => page.locator('.wet-os').evaluate((el) => Number(el.style.getPropertyValue('--swell')))).toBeGreaterThan(.95)
-  await expect(page.locator('.wet-organ h3')).toHaveText('Console')
+  await expect(page.locator('.wet-legend h3')).toHaveText('Console')
+  await expect(page.locator('.wet-cell').first()).toHaveAttribute('aria-pressed', 'true')
+  // The chosen cell is drawn alone at its own magnification: its soma is black where the figure puts it.
+  const lens = figure(0)
+  const chosen = { x: lens.s * cellA.x + lens.x, y: lens.s * cellA.y + lens.y }
+  await expect.poll(async () => (await soma(chosen.x, chosen.y))[0]).toBeLessThan(40)
+  // Every other cell gives its silver back entirely: where the core's soma was, clear of every process
+  // of the magnified cell, the slide is bare amber.
+  const { pieces } = framed(createTissue().cells[0], 0, 65)
+  const clear = Math.min(...pieces.map((_, at) => at).filter((at) => at % 7 === 0).map((at) => Math.hypot(lens.s * pieces[at + 2] + lens.x - core.x, lens.s * pieces[at + 3] + lens.y - core.y)))
+  expect(clear).toBeGreaterThan(10)
+  expect((await soma(core.x, core.y))[0]).toBeGreaterThan(180)
+  await page.locator('.wet-key').getByRole('button', { name: /Agent Core/ }).click()
+  await expect(page.locator('.wet-legend')).toHaveCount(0)
+  await expect.poll(async () => (await soma(core.x, core.y))[0]).toBeLessThan(40)
+})
+
+test('a WetwareOS tool view holds its cell alone, names the others in its legend, and E gives the silver back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('./#wetware')
+  // Which launcher a tap at a point on the plate lands on, A to E as 0 to 4, or -1.
+  const hit = (x, y) => page.locator('.wet-os').evaluate((host, [x, y]) => {
+    const box = host.getBoundingClientRect()
+    const scale = box.width / 377
+    const button = document.elementFromPoint(box.left + x * scale, box.top + y * scale)?.closest('button')
+    return [...host.querySelectorAll('.wet-cell, .wet-core')].indexOf(button)
+  }, [x, y])
+  const launchers = page.locator('.wet-cell, .wet-core')
+  for (let cell = 0; cell < 4; cell++) {
+    await page.locator('.wet-cell').nth(cell).click()
+    await expect(page.locator('.wet-legend')).toBeVisible()
+    const { s, x, y } = figure(cell)
+    const at = (point) => ({ x: s * point.x + x, y: s * point.y + y })
+    // Its launcher stands on its magnified soma, with its letter where the figure puts it.
+    expect(await hit(at(SOMATA[cell]).x, at(SOMATA[cell]).y)).toBe(cell)
+    expect(await hit(at(LETTERS[cell]).x, at(LETTERS[cell]).y)).toBe(cell)
+    for (let other = 0; other <= CORE; other++) {
+      if (other === cell) continue
+      // No other cell is on the plate, and nothing in the field takes a tap meant for it.
+      await expect(launchers.nth(other)).toBeHidden()
+      for (const point of [SOMATA[other], LETTERS[other]]) expect(await hit(point.x, point.y), `cell ${other} in the tool of ${cell}`).not.toBe(other)
+    }
+    // The other four are named in the legend's last line, in the caption's words, each a word to tap.
+    const names = ['Console', 'Telemetry', 'Neural Search', 'Media', 'Agent Core']
+    await expect(page.locator('.wet-key button')).toHaveText(names.map((name, index) => `${'ABCDE'[index]},\u00a0${name}`).filter((_, index) => index !== cell))
+    const scale = (await page.locator('.wet-os').boundingBox()).width / 377
+    for (const button of await page.locator('.wet-key button').all()) expect((await button.boundingBox()).height / scale).toBeGreaterThan(23.99)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.wet-legend')).toHaveCount(0)
+  }
+  // The key line moves the silver from cell to cell, and E gives it back to the core, returning focus to
+  // the launcher of the cell that held it.
+  await page.locator('.wet-cell').first().click()
+  await page.locator('.wet-key').getByRole('button', { name: /Telemetry/ }).click()
+  await expect(page.locator('.wet-legend h3')).toHaveText('Telemetry')
+  await expect(page.locator('.wet-cell').nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.wet-cell').first()).toBeHidden()
+  await page.locator('.wet-key').getByRole('button', { name: /Agent Core/ }).click()
+  await expect(page.locator('.wet-legend')).toHaveCount(0)
+  await expect(page.locator('.wet-cell').nth(1)).toBeFocused()
+  await expect(launchers).toHaveCount(5)
+  for (const launcher of await launchers.all()) await expect(launcher).toBeVisible()
 })
 
 test('the camera travels through an aperture and the chamber reports arrival', async ({ page }) => {
@@ -730,78 +809,110 @@ test('SpatialOS repaints its corridor only when the picture changes', async ({ p
   await expect.poll(paints).toBeGreaterThan(resting)
 })
 
-test('a WetwareOS organ keeps its heading and every row inside its own membrane', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('./#wetware')
-  await page.evaluate(() => document.fonts.ready)
-  const swollen = () => expect.poll(() => page.locator('.wet-os').evaluate((el) => Number(el.style.getPropertyValue('--swell')))).toBeGreaterThan(.99)
-  const cells = createTissue().cells
-  // Everything an organ draws is measured where it is drawn and tested against the chamber the cell swells
-  // into, shrunk by how far that cell's membrane can dip inward at this Membrane Pulse. Inputs are measured
-  // by their boxes; list rows only over the part of them the list shows.
-  const escaped = (cell, pulse) => page.locator('.wet-os').evaluate((host, { chamber, slack }) => {
-    const frame = host.getBoundingClientRect()
-    const scale = frame.width / 377
-    const out = []
-    for (const row of host.querySelectorAll('.wet-organ header > *, .wet-organ > [data-fit], .wet-organ [data-fit-rows] > *')) {
-      const list = row.parentElement.matches('[data-fit-rows]') ? row.parentElement.getBoundingClientRect() : null
-      const range = document.createRange()
-      range.selectNodeContents(row)
-      const boxes = [...range.getClientRects()]
-      for (const drawn of boxes.length ? boxes : [row.getBoundingClientRect()]) {
-        const rect = list ? { left: drawn.left, right: drawn.right, top: Math.max(drawn.top, list.top), bottom: Math.min(drawn.bottom, list.bottom) } : drawn
-        if (rect.right <= rect.left || rect.bottom <= rect.top) continue
-        for (const [x, y] of [[rect.left, rect.top], [rect.right, rect.top], [rect.left, rect.bottom], [rect.right, rect.bottom]]) {
-          const u = ((x - frame.left) / scale - chamber.x) / (chamber.rx * (1 - slack))
-          const v = ((y - frame.top) / scale - chamber.y) / (chamber.ry * (1 - slack))
-          if (Math.hypot(u, v) > 1) out.push(`${(row.textContent || row.className).slice(0, 24)} at ${Math.hypot(u, v).toFixed(3)}`)
+/**
+ * The least contrast between any word on the WetwareOS plate and the canvas pixels under it, in the ink it is
+ * set in. A letter whose cell is not on the plate is not set. With `shown`, text the plate holds back while the
+ * silver moves (opacity 0) is not read either; without it, every word is read wherever it stands.
+ */
+function bareGround(page, { shown = false } = {}) {
+  return page.locator('.wet-os').evaluate((host, shown) => {
+    const canvas = host.querySelector('canvas')
+    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })
+    copy.drawImage(canvas, 0, 0)
+    const { data } = copy.getImageData(0, 0, canvas.width, canvas.height)
+    const frame = canvas.getBoundingClientRect()
+    const scale = canvas.width / frame.width
+    const linear = (value) => { const unit = value / 255; return unit <= .04045 ? unit / 12.92 : ((unit + .055) / 1.055) ** 2.4 }
+    const luminance = (r, g, b) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b)
+    let worst = Infinity
+    const under = (box, ink, alpha = 1) => {
+      for (let y = Math.max(0, Math.floor((box.top - frame.top) * scale)); y < Math.min(canvas.height, (box.bottom - frame.top) * scale); y++) {
+        for (let x = Math.max(0, Math.floor((box.left - frame.left) * scale)); x < Math.min(canvas.width, (box.right - frame.left) * scale); x++) {
+          const at = (y * canvas.width + x) * 4
+          const [r, g, b] = [0, 1, 2].map((channel) => data[at + channel])
+          const ground = luminance(r, g, b)
+          // A translucent ink is what it makes of the ground under it.
+          const seen = luminance(...ink.map((value, channel) => value * alpha + [r, g, b][channel] * (1 - alpha)))
+          worst = Math.min(worst, (Math.max(ground, seen) + .05) / (Math.min(ground, seen) + .05))
         }
       }
     }
-    return [...new Set(out)]
-  }, { chamber: CHAMBER, slack: organSlack(cells[cell], pulse) })
-
-  for (const pulse of [44, 100]) {
-    if (pulse === 100) await drag(page, 'Membrane Pulse', 'max')
-    for (let cell = 0; cell < 4; cell++) {
-      await page.locator('.wet-cell').nth(cell).click()
-      await swollen()
-      expect(await escaped(cell, pulse), `organ ${cell} at pulse ${pulse}`).toEqual([])
-      await expect(page.locator('.wet-organ h3')).toBeVisible()
-      await page.keyboard.press('Escape')
+    // A placeholder is not a text node: read the colour its pseudo-element is set in.
+    for (const input of host.querySelectorAll('input[placeholder]')) {
+      if (input.value || shown && !input.checkVisibility({ opacityProperty: true })) continue
+      const style = getComputedStyle(input, '::placeholder')
+      under(input.getBoundingClientRect(), style.color.match(/[\d.]+/g).slice(0, 3).map(Number), Number(style.opacity))
     }
-  }
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      // A letter whose cell is not on the plate is not set: in a tool view only the chosen cell's is.
+      if (!node.textContent.trim() || !node.parentElement.checkVisibility({ visibilityProperty: true, opacityProperty: shown })) continue
+      const ink = getComputedStyle(node.parentElement).color.match(/[\d.]+/g).slice(0, 3).map(Number)
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const box of range.getClientRects()) under(box, ink)
+    }
+    return worst
+  }, shown)
+}
 
-  // Neural Search: opened results and scrolling keep every row on screen at a usable width, and a closed
-  // row keeps one height, so fitting a row to the wall never moves the rows after it.
-  await page.locator('.wet-cell').nth(2).click()
-  await swollen()
-  const rows = () => page.locator('.wet-memories').evaluate((list) => {
-    const box = list.getBoundingClientRect()
-    return [...list.children].filter((row) => { const r = row.getBoundingClientRect(); return r.bottom > box.top + 1 && r.top < box.bottom - 1 })
-      .map((row) => ({ width: Math.round(row.getBoundingClientRect().width), height: Math.round(row.offsetHeight * 10) / 10, open: !!row.querySelector('[aria-expanded="true"]') }))
-  })
-  const closedHeight = (await rows())[0].height
-  for (const name of [/Janus Aperture/, /Alabaster Array/]) {
-    await page.getByRole('button', { name }).click()
-    const shown = await rows()
-    expect(shown.every((row) => row.width >= 90), JSON.stringify(shown)).toBe(true)
-    expect(shown.filter((row) => !row.open).every((row) => row.height === closedHeight), JSON.stringify(shown)).toBe(true)
-    expect(await escaped(2, 100)).toEqual([])
-    await page.getByRole('button', { name }).click()
+test('every word on a WetwareOS plate is set on bare ground, at home and in each legend', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('./#wetware')
+  await page.evaluate(() => document.fonts.ready)
+  const least = () => bareGround(page)
+  for (const [label, end] of [['Impregnation', 'max'], ['Arborisation', 'max']]) await drag(page, label, end)
+  expect(await least()).toBeGreaterThan(4.5)
+  for (let cell = 0; cell < 4; cell++) {
+    await page.locator('.wet-cell').nth(cell).click()
+    await expect(page.locator('.wet-legend')).toBeVisible()
+    if (cell === 2) await page.getByRole('button', { name: /Mycelial Relay/ }).click()
+    expect(await least(), `legend of cell ${cell}`).toBeGreaterThan(4.5)
+    await page.keyboard.press('Escape')
   }
-  for (let step = 0; step < 24; step++) {
-    await page.locator('.wet-memories').evaluate((list, by) => { list.scrollTop += by }, step < 12 ? 9 : -9)
-    await page.waitForTimeout(20)
-    const shown = await rows()
-    expect(shown.every((row) => row.width >= 90 && row.height === closedHeight), `scroll step ${step}: ${JSON.stringify(shown)}`).toBe(true)
+  // Under load the silver throws down crystals, never on a word: at home and in every legend.
+  await page.keyboard.press('Control+k')
+  await prompt(page).fill('spike')
+  await prompt(page).press('Enter')
+  expect(await least()).toBeGreaterThan(4.5)
+  await page.keyboard.press('Escape')
+  expect(await least()).toBeGreaterThan(4.5)
+  await expect(page.locator('.wet-os')).toHaveAttribute('data-stress', 'true')
+  for (let cell = 0; cell < 4; cell++) {
+    await page.locator('.wet-cell').nth(cell).click()
+    await expect(page.locator('.wet-legend')).toBeVisible()
+    expect(await least(), `legend of cell ${cell} under load`).toBeGreaterThan(4.5)
+    await page.keyboard.press('Escape')
   }
-  expect(await escaped(2, 100)).toEqual([])
-  // With nothing found, the note takes the list's place and stays one line inside the cell.
-  await page.getByRole('textbox', { name: 'Search nodes' }).fill('no such specimen')
-  await expect(page.getByText('No matching nodes.')).toBeVisible()
-  expect(await escaped(2, 100)).toEqual([])
-  expect(await page.getByText('No matching nodes.').evaluate((note) => note.offsetHeight)).toBeLessThan(20)
+})
+
+test('while the silver moves no word is set over it: the lettering waits for the slide to clear, then develops', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T09:41:00') })
+  await page.goto('./#wetware')
+  await page.evaluate(() => document.fonts.ready)
+  await page.clock.runFor(3000)
+  const plate = page.locator('.wet-os')
+  // Every 33 ms for 600 ms after the silver is moved, every word that is shown is on bare ground; the
+  // lettering is held back at first, and is set again once the slide is clear.
+  const watch = async (label, act) => {
+    await act()
+    await expect(plate).not.toHaveAttribute('data-clear')
+    for (let elapsed = 0; elapsed <= 600; elapsed += 33) {
+      expect(await bareGround(page, { shown: true }), `${label}, ${elapsed} ms on`).toBeGreaterThan(4.5)
+      await page.clock.runFor(33)
+    }
+    await page.clock.runFor(1200)
+    await expect(plate).toHaveAttribute('data-clear', '')
+  }
+  for (let cell = 0; cell < 4; cell++) {
+    await watch(`choosing ${'ABCD'[cell]}`, () => page.locator('.wet-cell').nth(cell).click())
+    await watch(`giving ${'ABCD'[cell]} back`, () => page.keyboard.press('Escape'))
+  }
+  await watch('choosing A', () => page.locator('.wet-cell').first().click())
+  await watch('moving from A to C', () => page.locator('.wet-key').getByRole('button', { name: /Neural Search/ }).click())
+  await watch('moving from C to D', () => page.locator('.wet-key').getByRole('button', { name: /Media/ }).click())
+  await watch('moving from D to B', () => page.locator('.wet-key').getByRole('button', { name: /Telemetry/ }).click())
+  await watch('giving B back from its legend', () => page.locator('.wet-key').getByRole('button', { name: /Agent Core/ }).click())
 })
 
 test('pressed controls keep readable text on their fill', async ({ page }) => {
@@ -1341,7 +1452,7 @@ test('on a phone every movement is played on the specimen, at the top, and the s
     await page.locator('.wet-cell').nth(2).tap()
     await page.getByRole('button', { name: /Orbital Memory/ }).tap()
     await expect(page.getByText('Memory addressed by orbital phase and radius.', { exact: true })).toBeVisible()
-    await expect(page.locator('.wet-organ h3')).toHaveText('Neural Search')
+    await expect(page.locator('.wet-legend h3')).toHaveText('Neural Search')
     await toDna()
     stop = await recording(page)
     await page.getByRole('button', { name: 'All plates' }).tap()
@@ -1391,6 +1502,34 @@ test('on a phone at least as wide as the specimen, every control that works at i
     await expect(page).toHaveURL(/#telemetry$/)
     await expect(page.getByRole('region', { name: 'TelemetryOS specimen' })).toBeFocused()
     expect(await page.evaluate(() => scrollY)).toBe(0)
+  } finally { await phone.close() }
+})
+
+test('on a phone shorter than the plate, a WetwareOS tool opened at its foot is brought up into view', async ({ browser, baseURL }) => {
+  const phone = await browser.newContext({ baseURL, hasTouch: true, isMobile: true, reducedMotion: 'reduce', viewport: { width: 390, height: 664 } })
+  try {
+    const page = await phone.newPage()
+    // The shortest screens the release suite gives a phone: in portrait under the browser's bars, and on its side.
+    for (const size of [{ width: 390, height: 664 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(size)
+      await page.goto('./#wetware')
+      await expect(page.locator('.bare-surface .wet-os')).toBeVisible()
+      // The plate lands at its top, as every specimen does.
+      expect(await page.evaluate(() => scrollY)).toBe(0)
+      for (let cell = 0; cell < 4; cell++) {
+        await page.locator('.wet-cell').nth(cell).tap()
+        await expect(page.locator('.wet-legend')).toBeVisible()
+        // The legend's first control, and the control focus has moved to, lie inside what the screen shows.
+        const shown = await page.locator('.wet-legend').evaluate((legend) => [legend.querySelector('button, input'), document.activeElement].map((element) => {
+          const box = element.getBoundingClientRect()
+          return { inside: legend.contains(element), top: box.top >= 0, bottom: box.bottom <= visualViewport.height }
+        }))
+        expect(shown, `cell ${cell} at ${size.width} × ${size.height}`).toEqual([{ inside: true, top: true, bottom: true }, { inside: true, top: true, bottom: true }])
+        await page.keyboard.press('Escape')
+        await expect(page.locator('.wet-legend')).toHaveCount(0)
+        await page.evaluate(() => scrollTo(0, 0))
+      }
+    }
   } finally { await phone.close() }
 })
 

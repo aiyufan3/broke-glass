@@ -4,8 +4,7 @@ import type { FieldInputs } from '../../src/themes/field/potential'
 import { COORDINATES, createCloud, encodeBits, settleCloud } from '../../src/themes/quantum/cloud'
 import { APERTURE, EYE, SLAB, SLABS, SURFACE, createFlight, settleFlight, toScreen, toView } from '../../src/themes/spatial/camera'
 import { acquiredPass, advanceSweep, createSweep, sweepSeconds } from '../../src/themes/telemetry/signal'
-import { createTissue, membranePoint, stepTissue, vesselCurve } from '../../src/themes/wetware/tissue'
-import type { Cell, Vec } from '../../src/themes/wetware/tissue'
+import { CORE as AGENT, EDGE, FOOT, LETTERS, PIA, SOMATA, STEP, SURFACE as SECTION, WHITE, arrows, createTissue, interval as isochrone, settleTissue } from '../../src/themes/wetware/tissue'
 import { MAX_BEDS, MIN_BEDS, boundaryAt, createStrata, deposit, settleStrata, stepStrata } from '../../src/themes/strata/sediment'
 import type { Strata } from '../../src/themes/strata/sediment'
 import { MAX_DOTS, MAX_ROWS, MIN_DOTS, MIN_ROWS, burst, createDots, dotCount, pulseGains, settleDots, stepDots } from '../../src/themes/infinity/dots'
@@ -170,7 +169,8 @@ test('a crater dragged at the singularity stops on its wall: it keeps its dent, 
       for (let point = 0; point < line.length; point += 2) expect(depthAt(field, line[point], line[point + 1]), label).toBeLessThan(.92)
     }
   }
-})
+  // Eight full-field drags, contours included: about 5 s under coverage locally, longer on a CI runner.
+}, 60_000)
 
 test('a probe that moved alone re-samples only round itself, and leaves the ground exactly as a whole re-sampling would', () => {
   const inputs = { ...rest, warp: 1 }
@@ -196,31 +196,149 @@ test('a probe that moved alone re-samples only round itself, and leaves the grou
   expect(partial).toBeGreaterThan(80)
 })
 
-function gapToMembrane(cell: Cell, point: Vec, breath: number) {
-  let nearest = Infinity
-  for (let step = 0; step < 2880; step++) {
-    const sample = membranePoint(cell, step / 2880 * Math.PI * 2, breath)
-    nearest = Math.min(nearest, Math.hypot(sample.x - point.x, sample.y - point.y))
+test('every fork drawn obeys Rall\'s 3/2 power rule, at every Arborisation', () => {
+  let forks = 0
+  for (const arbor of [18, 65, 100]) {
+    for (const cell of createTissue(arbor).cells) {
+      const { pieces } = cell
+      // Every dendritic piece that starts where another ends: the drawn widths of a parent's last piece
+      // and its daughters' first pieces, read from what the renderer draws.
+      const starts = new Map<string, number[]>()
+      for (let at = 0; at < pieces.length; at += 7) {
+        if (pieces[at + 6] & 1) continue
+        const key = `${pieces[at]} ${pieces[at + 1]}`
+        starts.set(key, [...starts.get(key) ?? [], pieces[at + 4]])
+      }
+      for (let at = 0; at < pieces.length; at += 7) {
+        const daughters = starts.get(`${pieces[at + 2]} ${pieces[at + 3]}`) ?? []
+        if (pieces[at + 6] & 1 || daughters.length < 2) continue
+        forks++
+        // Within the pen's pressure, which swells and eases slowly along the path.
+        expect(daughters.reduce((sum, d) => sum + d ** 1.5, 0) / pieces[at + 4] ** 1.5).toBeGreaterThan(.88)
+        expect(daughters.reduce((sum, d) => sum + d ** 1.5, 0) / pieces[at + 4] ** 1.5).toBeLessThan(1.12)
+        for (const d of daughters) expect(d).toBeLessThan(pieces[at + 4])
+      }
+      for (const [parent, ...daughters] of cell.forks) expect(daughters.reduce((sum, d) => sum + d ** 1.5, 0)).toBeCloseTo(parent ** 1.5, 9)
+    }
   }
-  return nearest
-}
+  expect(forks).toBeGreaterThan(200)
+})
 
-test('every vessel stays attached to both membranes while a cell differentiates', () => {
+test('impulses run from dendrite to soma to axon, and an axon keeps its calibre', () => {
   const tissue = createTissue()
-  const inputs = { selected: 2, pulse: 44, speed: 53, stress: false }
-  const initial = vesselCurve(tissue, 2)
-  let worst = 0
-  for (let step = 0; step < 150; step++) {
-    stepTissue(tissue, inputs, 1 / 60)
-    tissue.vessels.forEach((vessel, index) => {
-      const curve = vesselCurve(tissue, index)
-      worst = Math.max(worst, gapToMembrane(tissue.cells[vessel.from], curve[0], tissue.breath), gapToMembrane(tissue.cells[vessel.to], curve[3], tissue.breath))
-    })
+  let checked = 0
+  for (const [index, cell] of tissue.cells.entries()) {
+    settleTissue(tissue, { selected: index === AGENT ? -1 : index, impregnation: 44, velocity: 53, stress: false, firing: 0 }, 0)
+    const { pieces } = cell
+    for (const spacing of [isochrone(15), isochrone(53), isochrone(100)]) {
+      const marks = arrows(cell, spacing)
+      for (let at = 0; at < marks.length; at += 4) {
+        const piece = pieces.findIndex((_, start) => start % 7 === 0 && pieces[start + 2] === marks[at] && pieces[start + 3] === marks[at + 1])
+        const outward = { x: pieces[piece + 2] - pieces[piece], y: pieces[piece + 3] - pieces[piece + 1] }
+        // Path distance from the soma grows along a piece: on an axon the arrow points that way, on a dendrite back.
+        const along = (marks[at + 2] * outward.x + marks[at + 3] * outward.y) / Math.hypot(outward.x, outward.y)
+        expect(along).toBeCloseTo(pieces[piece + 6] & 1 ? 1 : -1, 9)
+        checked++
+      }
+    }
+    // Past its hillock the axon keeps one calibre; a collateral is a finer thread, .8 at the shoulders of
+    // each varicosity and 1.9 to 2.4 px across at its middle.
+    for (let start = 0; start < pieces.length; start += 7) {
+      if (pieces[start + 6] === 3 && pieces[start + 5] > 6 * STEP) expect(pieces[start + 4]).toBe(.8)
+      if (pieces[start + 6] === 1) expect([.55, .8].includes(pieces[start + 4]) || pieces[start + 4] >= 1.9 && pieces[start + 4] <= 2.4).toBe(true)
+    }
   }
-  const final = vesselCurve(tissue, 2)
-  expect(tissue.swell).toBeGreaterThan(.95)
-  expect(worst).toBeLessThan(.6)
-  expect(Math.hypot(final[3].x - initial[3].x, final[3].y - initial[3].y)).toBeGreaterThan(40)
+  expect(checked).toBeGreaterThan(40)
+})
+
+test('a collateral\'s varicosities read at arm\'s length: three times its thread, 12 to 15 px apart', () => {
+  let collaterals = 0
+  const gaps: number[] = []
+  for (const arbor of [18, 65, 100]) {
+    for (const cell of createTissue(arbor).cells) {
+      const { pieces } = cell
+      // Each run of collateral pieces drawn end to end, as the renderer draws it.
+      let run: number[] = []
+      const check = () => {
+        if (run.length >= 10 * 7) {
+          collaterals++
+          const widths = run.filter((_, at) => at % 7 === 4)
+          expect(Math.max(...widths) / Math.min(...widths)).toBeGreaterThanOrEqual(3.4)
+          // Along one branch 12 to 15 px apart; never nearer across a fork, where the daughter starts its own count.
+          const peaks = run.filter((_, at) => at % 7 === 5 && run[at - 1] >= 1.9)
+          for (let k = 1; k < peaks.length; k++) {
+            gaps.push(peaks[k] - peaks[k - 1])
+            expect(peaks[k] - peaks[k - 1]).toBeGreaterThanOrEqual(12 - 1e-9)
+          }
+        }
+        run = []
+      }
+      for (let at = 0; at < pieces.length; at += 7) {
+        if (pieces[at + 6] !== 1 || run.length && (pieces[at] !== run.at(-5) || pieces[at + 1] !== run.at(-4))) check()
+        if (pieces[at + 6] === 1) run.push(...pieces.slice(at, at + 7))
+      }
+      check()
+    }
+  }
+  expect(collaterals).toBeGreaterThan(30)
+  expect(gaps.filter((gap) => gap <= 15 + 1e-9).length / gaps.length).toBeGreaterThan(.85)
+})
+
+test('the core\'s axon leaves the base of its pyramid alone: no dendrite comes within 6 px of its first 60 px', () => {
+  for (const arbor of [18, 65, 100]) {
+    const { pieces } = createTissue(arbor).cells[AGENT]
+    const segment: number[][] = []
+    for (let at = 0; at < pieces.length; at += 7) if (pieces[at + 6] === 3 && pieces[at + 5] <= 60) segment.push([pieces[at + 2], pieces[at + 3]])
+    expect(segment.length).toBe(20)
+    let nearest = Infinity
+    for (let at = 0; at < pieces.length; at += 7) {
+      if (pieces[at + 6] & 1) continue
+      for (const [x, y] of segment) nearest = Math.min(nearest, Math.hypot(pieces[at + 2] - x, pieces[at + 3] - y), Math.hypot(pieces[at] - x, pieces[at + 1] - y))
+    }
+    expect(nearest, `Arborisation ${arbor}`).toBeGreaterThan(6)
+  }
+})
+
+test('each cell grows in its own layer, inside the section, around every other soma and every letter', () => {
+  for (const arbor of [18, 100]) {
+    for (const [index, cell] of createTissue(arbor).cells.entries()) {
+      const floor = index === AGENT ? FOOT : WHITE
+      for (let start = 0; start < cell.pieces.length; start += 7) {
+        for (const [x, y] of [[cell.pieces[start], cell.pieces[start + 1]], [cell.pieces[start + 2], cell.pieces[start + 3]]]) {
+          expect(y).toBeLessThanOrEqual(floor)
+          expect(y).toBeGreaterThanOrEqual(PIA)
+          // No process comes within 24 px of either edge of the slide.
+          expect(x).toBeGreaterThanOrEqual(EDGE)
+          expect(x).toBeLessThanOrEqual(SECTION.width - EDGE)
+          SOMATA.forEach((soma, other) => { if (other !== index) expect(Math.hypot(x - soma.x, y - soma.y)).toBeGreaterThan(20) })
+          for (const letter of LETTERS) expect(Math.hypot(x - letter.x, y - letter.y)).toBeGreaterThan(14)
+        }
+      }
+    }
+  }
+})
+
+test('a pyramidal soma narrows without a waist from its middle to its apex', () => {
+  let pyramids = 0
+  for (const cell of createTissue().cells) {
+    const [degrees, , kind] = cell.spec.stems[0]
+    if (kind) continue
+    pyramids++
+    const a = degrees * Math.PI / 180
+    // Each outline point by its distance along the apical axis, s, and its half width across it, t.
+    const points: number[][] = []
+    for (let at = 0; at < cell.soma.length; at += 2) {
+      const [dx, dy] = [cell.soma[at] - cell.spec.x, cell.soma[at + 1] - cell.spec.y]
+      points.push([dx * Math.cos(a) + dy * Math.sin(a), Math.abs(-dx * Math.sin(a) + dy * Math.cos(a))])
+    }
+    const upper = points.filter(([s]) => s >= 0).sort((p, q) => p[0] - q[0])
+    expect(upper.length).toBeGreaterThan(10)
+    for (let at = 1; at < upper.length; at++) expect(upper[at][1]).toBeLessThanOrEqual(upper[at - 1][1] + 1e-9)
+    // The apex is no wider than the trunk it runs on into, and the base is the widest part.
+    expect(upper.at(-1)![1]).toBeLessThan(cell.spec.stems[0][1])
+    expect(Math.max(...points.map(([, t]) => t))).toBeGreaterThan(cell.spec.r)
+  }
+  expect(pyramids).toBe(4)
 })
 
 test('observation moves a coordinate\'s samples onto its bracket marks', () => {

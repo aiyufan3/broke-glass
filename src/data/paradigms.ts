@@ -25,7 +25,8 @@ export type ParadigmSpec = {
   rules: [string, string, string]
   bans: [string, string] | [string, string, string]
   controls: [EngineControl, EngineControl, EngineControl]
-  colors: [string, string, string, string]
+  /** From base to accent: four, or three where the plate holds no more (WetwareOS: the ground, then its silver by density). */
+  colors: [string, string, string, string] | [string, string, string]
   type: [string, string]
   grammar: string
 }
@@ -54,24 +55,24 @@ export const paradigms = {
   },
   wetware: {
     name: 'WetwareOS',
-    domain: 'Wetware & Xenobiology',
-    accent: '#FF5CA8',
-    statusBar: 'bone',
-    summary: 'A colony of radiolarian cells exchanges signals through elastic vessels. Select a cell to differentiate it into a working organ; the nucleus rejoins the colony.',
-    lineage: 'Neri Oxman · Iris van Herpen · Ernst Haeckel',
-    geometry: 'Asymmetric membranes, pleated lattices, tethered vessels',
-    polarity: 'Deep plum, pearl linework, coral and aqua signal',
-    navigation: 'Signal a cell, differentiate, rejoin at the nucleus',
-    rules: ['Asymmetric membranes', 'Vessels anchored at the hilum', 'Nucleus navigation'],
-    bans: ['90° corners', 'Glossy plastic highlights'],
+    domain: 'Wetware & Neurohistology',
+    accent: '#C27D26',
+    statusBar: 'ink',
+    summary: 'A slice of cortex under the black reaction of Golgi. The silver takes one cell whole, the Agent Core, and only touches the rest. A selected cell takes the silver and is drawn alone, magnified, its tool set below as the legend of its figure.',
+    lineage: 'Santiago Ramón y Cajal · Camillo Golgi · Wilfrid Rall',
+    geometry: 'Arbors grown by a branching law, one soma per letter, a legend below the figure',
+    polarity: 'Dichromate amber, silver black and its latent brown',
+    navigation: 'Impregnate a cell, work in its legend, give the silver back to the core',
+    rules: ['One cell black and whole at a time', 'Diameters by the 3/2 rule of Rall', 'Arrows from dendrite to soma to axon'],
+    bans: ['Boxes and cards', 'An ink the silver does not make', 'Glow, gradient or blur'],
     controls: [
-      { label: 'Membrane Pulse', min: 0, max: 100, initial: 44, effect: 'Breathing rate and amplitude of every membrane spline and its pleats.' },
-      { label: 'Cytoplasm Opacity', min: 18, max: 100, initial: 65, effect: 'Density of the cytoplasm behind the lattice.' },
-      { label: 'Synapse Speed', min: 15, max: 100, initial: 53, effect: 'Conduction velocity along the vessels. Every change fires a pulse from the nucleus.' },
+      { label: 'Impregnation', min: 0, max: 100, initial: 44, unit: '%', effect: 'How far the silver reaches into the cells it only touches, in a brown that breaks up where it stops. At 0 only the cell taken whole is stained.' },
+      { label: 'Arborisation', min: 18, max: 100, initial: 65, effect: 'The finest diameter the branching law resolves. Forks split by the 3/2 rule of Rall, so a higher value grows finer orders of the same arbor.' },
+      { label: 'Conduction Velocity', min: 15, max: 100, initial: 53, effect: 'Arrows stand one isochrone apart, the distance an impulse covers in a fixed time: faster conduction sets them farther apart and moves them faster.' },
     ],
-    colors: ['#0B0714', '#FF5CA8', '#9EE6D5', '#EFCCDC'],
-    type: ['Fraunces', 'Avenir Next / Inter'],
-    grammar: 'Grow an asymmetric colony of cells from closed noise splines. Give each membrane concentric pleats, radial spines and pores, drawn as pearl linework over translucent cytoplasm. Tether every cell to a nucleus with cubic vessels that stay attached at the hilum while cells migrate, and send peristaltic pulses along them. Open a tool by swelling its cell into an organ; neighbours drift aside on their tethers.',
+    colors: ['#C27D26', '#8C5A1C', '#160D06'],
+    type: ['Fraunces', 'Fraunces italic'],
+    grammar: 'Grow every neuron by one seeded law: dendrites taper, fork by the 3/2 rule of Rall and carry spines; the axon keeps its calibre and its collaterals swell into varicosities. Trace each process as a filled outline of free width. On flat dichromate amber draw the black reaction of Golgi: one cell whole in silver black, the rest only touched, in a brown that breaks up where it stopped. Cut each process where it leaves the section. Letter the cells A to E as Ramón y Cajal did, caption the figure, and set small arrows from dendrite to soma to axon. A chosen cell takes the silver and is drawn alone, magnified, its tool set below as the legend of its figure.',
   },
   quantum: {
     name: 'QuantumOS',

@@ -1,128 +1,97 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import '@fontsource-variable/fraunces/full.css'
 import { modules, system, tracks } from '../../data/osData'
-import type { ModuleId } from '../../data/osData'
 import type { ParadigmProps } from '../../data/paradigms'
 import { surface, useFrameLoop } from '../../state/frameLoop'
-import { useOS, useOSActions, useOSSnapshot } from '../../state/osStore'
+import { useOS, useOSActions } from '../../state/osStore'
 import { useToolFocus } from '../../state/toolFocus'
-import type { OSState } from '../../state/osStore'
-import WetwareOrgan from './WetwareOrgan'
+import WetwareLegend from './WetwareLegend'
 import { paintTissue } from './renderer'
-import type { Organ } from './renderer'
-import { CELL_HOMES, CELL_RADII, CORE, FIRST_BUD, NUCLEUS, PULSE_HOLD_MS, SURFACE, createTissue, firePulse, organSlack, settleTissue, stepTissue } from './tissue'
+import { CORE, LETTER, LETTERS, SOMATA, SURFACE, cleared, createTissue, figure, fire, regrow, settleTissue, stepTissue } from './tissue'
 import './wetware.css'
 
-const roles = ['Nerve center', 'Sensory stream', 'Memory colony', 'Resonance cell']
+// Impulses each kind of event sends through the cell the silver has taken.
+const volley = { boot: 0, command: 1, inspect: 1, scan: 2, spike: 3 } as const
 
-function organOf(state: OSState): Organ | null {
-  if (state.activeModule === 'telemetry') return { kind: 'telemetry', trace: state.telemetryState.trace }
-  if (state.activeModule !== 'media') return null
-  const { trackIndex, isPlaying, progress } = state.mediaState
-  return { kind: 'media', frequency: tracks[trackIndex].frequency, playing: isPlaying, progress: progress / tracks[trackIndex].duration }
-}
-
-function box(index: number): CSSProperties {
-  return { left: CELL_HOMES[index].x, top: CELL_HOMES[index].y, width: CELL_RADII[index].x * 2, height: CELL_RADII[index].y * 2 }
+/** A launcher stands on its soma, and its letter beside it; on a magnified cell, where the figure puts them. */
+function place(index: number, lens: boolean): CSSProperties {
+  const { s, x, y } = figure(lens ? index : CORE)
+  const [soma, letter] = [SOMATA[index], LETTERS[index]].map((point) => ({ x: s * point.x + x, y: s * point.y + y }))
+  return { left: soma.x, top: soma.y, '--wet-dx': `${letter.x - soma.x}px`, '--wet-dy': `${letter.y - soma.y}px` } as CSSProperties
 }
 
 export default function WetwareOS({ interactive }: ParadigmProps) {
   const host = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const anchored = useRef<(HTMLButtonElement | null)[]>([])
-  const written = useRef<string[]>([])
-  const hold = useRef(0)
-  const [tissue] = useState(createTissue)
   const active = useOS((state) => state.activeModule, interactive)
   const stress = useOS((state) => state.telemetryState.stressMode, interactive)
-  const [pulse, cytoplasm, speed] = useOS((state) => state.paradigmParams.wetware, interactive)
+  const [impregnation, arbor, velocity] = useOS((state) => state.paradigmParams.wetware, interactive)
   const impulse = useOS((state) => state.impulse, interactive)
-  const snapshot = useOSSnapshot(interactive)
+  // While a track plays in the Media cell, the cell fires at a tenth of the track's pitch.
+  const firing = useOS(({ activeModule, mediaState }) => activeModule === 'media' && mediaState.isPlaying ? tracks[mediaState.trackIndex].frequency / 10 : 0, interactive)
   const actions = useOSActions()
+  const [tissue] = useState(() => createTissue(arbor))
   const selected = active ? modules.findIndex((module) => module.id === active) : -1
 
-  const invalidate = useFrameLoop(host, interactive, ({ time, delta, still, ratio }) => {
-    const inputs = { selected, pulse, speed, stress }
+  const painted = useRef<unknown[]>([])
+  const invalidate = useFrameLoop(host, interactive, ({ delta, still, ratio }) => {
+    const inputs = { selected, impregnation, velocity, stress, firing }
+    const view = [selected, impregnation, arbor, velocity, stress, ratio]
+    regrow(tissue, arbor)
     if (still) settleTissue(tissue, inputs, performance.now())
-    else stepTissue(tissue, inputs, delta / 1000)
+    const moved = still || stepTissue(tissue, inputs, delta / 1000)
+    // While the silver moves no letter, legend or caption is set; each develops once the slide is clear.
+    if (cleared(tissue)) host.current!.dataset.clear ??= ''
+    // Nothing on the slide moves between impulses, so a resting plate is not painted again.
+    if (!moved && view.every((value, index) => value === painted.current[index])) return
+    painted.current = view
     const context = surface(canvas.current, SURFACE.width, SURFACE.height, ratio)
-    if (context) paintTissue(context, tissue, { time, cytoplasm: cytoplasm / 100, stress, organ: organOf(snapshot()) })
-
-    for (let index = 0; index <= CORE; index++) {
-      const cell = tissue.cells[index]
-      const offset = `${(cell.x - cell.spec.x).toFixed(1)}px ${(cell.y - cell.spec.y).toFixed(1)}px`
-      const element = anchored.current[index]
-      if (!element || written.current[index] === offset) continue
-      written.current[index] = offset
-      element.style.translate = offset
-    }
-    const swell = tissue.swell.toFixed(3)
-    if (written.current[CORE + 1] !== swell) {
-      written.current[CORE + 1] = swell
-      host.current?.style.setProperty('--swell', swell)
-    }
+    if (context) paintTissue(context, tissue, inputs)
   })
 
-  useEffect(invalidate, [invalidate, selected, pulse, cytoplasm, speed, stress])
-  useToolFocus(host, active, interactive, { tool: '.wet-organ', launchers: '.wet-cell' })
-  useEffect(() => () => clearTimeout(hold.current), [])
+  useEffect(invalidate, [invalidate, selected, impregnation, arbor, velocity, stress])
+  useToolFocus(host, active, interactive, { tool: '.wet-legend', launchers: '.wet-cell' })
+  // Opening or closing a tool moves the silver: the lettering is taken off before the next paint. A tool is
+  // set at the foot of the plate, so on a screen shorter than the plate its legend is brought up into view.
+  // The plate itself lands at its top, as every specimen does.
+  const opened = useRef(active)
+  useLayoutEffect(() => {
+    const element = host.current!
+    if (opened.current === active) return
+    opened.current = active
+    delete element.dataset.clear
+    element.querySelector('.wet-legend')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [active])
 
-  function signal(cell: number | 'all') {
-    if (!interactive) return
-    firePulse(tissue, cell, performance.now())
+  const hold = useRef(0)
+  useEffect(() => () => clearTimeout(hold.current), [])
+  const pulse = (count: number) => {
+    fire(tissue, performance.now(), count)
     invalidate()
     clearTimeout(hold.current)
-    hold.current = window.setTimeout(invalidate, PULSE_HOLD_MS + 40)
+    hold.current = window.setTimeout(invalidate, 520)
   }
-  const fire = useRef(signal)
-  useEffect(() => { fire.current = signal })
-
-  const previousSpeed = useRef(speed)
-  useEffect(() => {
-    if (previousSpeed.current === speed) return
-    previousSpeed.current = speed
-    fire.current(selected >= 0 ? selected : Math.floor(speed / 8) % CORE)
-  }, [speed, selected])
-
   const seenImpulse = useRef(impulse.seq)
   useEffect(() => {
     if (impulse.seq === seenImpulse.current) return
     seenImpulse.current = impulse.seq
-    fire.current('all')
-  }, [impulse])
+    if (volley[impulse.kind]) pulse(volley[impulse.kind])
+  })
 
-  function open(target: ModuleId) {
-    if (!interactive) return
-    actions.setActiveModule(target)
-    signal(modules.findIndex((module) => module.id === target))
-  }
-
-  return <section className="wet-os" aria-label="WetwareOS living membrane" ref={host} data-active={active ?? undefined} data-stress={stress}>
-    <canvas className="wet-tissue" ref={canvas} aria-hidden="true" />
-    <header className="wet-words">
-      <p>Symbiotic interface</p>
-      <h2>Wetware<span>OS</span></h2>
-    </header>
-    <button type="button" className="wet-core" style={box(CORE)} ref={(element) => { anchored.current[CORE] = element }}
-      aria-label={system.label} disabled={!interactive} tabIndex={active ? -1 : undefined} onClick={() => open('console')}>
-      <strong>{system.label}</strong><span>{system.status}</span>
-    </button>
-    <div role="group" aria-label="Connected cells">
-      {modules.map((module, index) => <button type="button" className="wet-cell" key={module.id} style={box(index)}
-        ref={(element) => { anchored.current[index] = element }} aria-pressed={active === module.id} disabled={!interactive}
-        tabIndex={active ? -1 : undefined} onClick={() => open(module.id)}>
-        <strong>{module.label}</strong><span>{roles[index]}</span>
-      </button>)}
-    </div>
-    {active && <WetwareOrgan active={active} slack={organSlack(tissue.cells[selected], pulse)} onSignal={() => signal(selected)} />}
-    <button type="button" className="wet-nucleus" style={box(NUCLEUS)} aria-label={active ? 'Return to membrane' : 'Open nucleus command'}
-      disabled={!interactive} onClick={() => active ? actions.setActiveModule(null) : open('console')}>
-      <strong>{active ? 'Rejoin' : 'Nucleus'}</strong>
-    </button>
-    <nav aria-label="Nucleus buds">
-      {modules.map((module, index) => <button type="button" className="wet-bud" key={module.id} style={box(FIRST_BUD + index)}
-        aria-label={module.label} aria-pressed={active === module.id} disabled={!interactive} onClick={() => open(module.id)}>{module.short.toLowerCase()}</button>)}
+  // data-clear is the frame loop's to set and the layout effect's to take off; React only sets it once.
+  return <section className="wet-os" aria-label="WetwareOS Golgi preparation" ref={host} data-active={active ?? undefined} data-stress={stress}
+    data-clear="">
+    <canvas className="wet-tissue" ref={canvas} aria-hidden />
+    <nav aria-label="Cells">
+      {modules.map((module, index) => <button type="button" className="wet-cell" key={module.id} style={place(index, index === selected)}
+        aria-label={module.label} aria-pressed={active === module.id} disabled={!interactive}
+        onClick={() => actions.setActiveModule(active === module.id ? null : module.id)}><span aria-hidden>{LETTER[index]}</span></button>)}
+      {/* E is the cell the silver returns to. Touched while it holds the silver, it fires. */}
+      <button type="button" className="wet-core" style={place(CORE, false)} aria-label={system.label}
+        disabled={!interactive} onClick={() => pulse(1)}><span aria-hidden>E</span></button>
     </nav>
+    {active ? <WetwareLegend key={active} active={active} index={selected} /> : <p className="wet-caption">
+      <b>Fig. 2.</b> <i>WetwareOS.</i> Agent cortex, black reaction of Golgi. {modules.map((module, index) => `${LETTER[index]},\u00a0${module.label}. `)}E,&nbsp;{system.label}, {system.status.toLowerCase()}. Arrows, the way the impulse runs.
+    </p>}
   </section>
 }

@@ -52,6 +52,20 @@ import { paradigmIds } from '../../src/data/paradigms'
  *
  *              field   wetware quantum telemetry spatial strata  infinity aero
  *   field      —       0.6156  0.7353  0.1326    0.5614  0.3348  0.1580   0.2381
+ *
+ * Re-measured with WetwareOS redrawn as a Golgi preparation (2026-12-14), in the focus device: a
+ * dichromate-amber ground with one black pyramidal cell, the Agent Core drawn at the scale of a giant
+ * pyramidal cell. The other seven plates are unchanged. WetwareOS is nearest AeroOS, at 0.1429; the
+ * closest pair is still InfinityOS / TelemetryOS, at 0.1199.
+ *
+ *              field   wetware quantum telemetry spatial strata  infinity aero
+ *   wetware    0.3142  —       0.4624  0.3134    0.2729  0.2007  0.3850   0.1429
+ *
+ * Under the blur WetwareOS is line art on a light ground: its cells run from 70 (the soma) to 133 (bare
+ * amber), the narrowest range on the sheet, so on its stretched plate the blur's own dark rim (93 to 113)
+ * reads nearly as strongly as the cell. It passes the floor on the soma and its shoulders (70 to 102), the
+ * only cells darker than that rim; the trunk is level with it (108 to 110), and the latent cells and the
+ * arbors do not register at this distance.
  */
 export const SILHOUETTE_FLOOR = 0.043
 

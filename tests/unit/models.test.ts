@@ -20,7 +20,11 @@ import {
   settleDots, spacingFor, stepDots,
 } from '../../src/themes/infinity/dots'
 import type { DotField, InfinityInputs } from '../../src/themes/infinity/dots'
-import { CHAMBER, CORE, NUCLEUS, ORGAN, PULSE_HOLD_MS, bezierPoint, bezierTangent, chamberSpan, createTissue, firePulse, membranePoint, organSlack, settleTissue, stepTissue, vesselCurve } from '../../src/themes/wetware/tissue'
+import {
+  CORE, EDGE, FADE, FLOOR, HOLD_MS, ISOCHRONE_S, LATENT, LETTERS, PIA, SOMATA, STEP, SURFACE as SLIDE, arrows, cleared, createTissue, figure, finest, fire, framed, interval as isochrone,
+  regrow, settleTissue, silver, stepTissue,
+} from '../../src/themes/wetware/tissue'
+import type { Tissue, TissueInputs } from '../../src/themes/wetware/tissue'
 import {
   LEVEL, MODES, SURFACE as TANK, beadFilm, createWater, fresnel, glare, heightAt, magnification, modeEnergy, orbView as floatView, plunk, release, settleWater,
   stepWater, sunshare, transmittance,
@@ -133,115 +137,352 @@ describe('FieldOS · potential', () => {
 })
 
 describe('WetwareOS · tissue', () => {
-  const inputs = { selected: -1, pulse: 44, speed: 53, stress: false }
+  const rest: TissueInputs = { selected: -1, impregnation: 44, velocity: 53, stress: false, firing: 0 }
+  const run = (tissue: Tissue, inputs: TissueInputs, seconds: number) => { for (let step = 0; step < steps(seconds); step++) stepTissue(tissue, inputs, FRAME) }
+  const whole = (tissue: Tissue) => tissue.cells.map((cell) => cell.front >= cell.reach)
 
-  test('every row of an organ lies inside its own membrane through the whole breath, at any Membrane Pulse', () => {
-    let rows = 0
-    let tightest = Infinity
+  test('the arbors are reproducible, and Arborisation only adds finer orders to the same arbor', () => {
+    expect(createTissue(65).cells.map((cell) => cell.pieces)).toEqual(createTissue(65).cells.map((cell) => cell.pieces))
+    expect(finest(100)).toBeLessThan(finest(18))
+    const keys = (arbor: number) => createTissue(arbor).cells.map((cell) => new Set(cell.pieces.map((_, at) => at).filter((at) => at % 7 === 0).map((at) => cell.pieces.slice(at, at + 4).join())))
+    const [coarse, fine] = [keys(40), keys(90)]
+    coarse.forEach((pieces, index) => {
+      expect(fine[index].size).toBeGreaterThan(pieces.size)
+      for (const piece of pieces) expect(fine[index].has(piece)).toBe(true)
+    })
+  })
+
+  test('the silver takes one cell whole at a time: the core at rest, the selected cell once one is chosen', () => {
+    const tissue = createTissue()
+    settleTissue(tissue, rest, 0)
+    expect(whole(tissue)).toEqual([false, false, false, false, true])
     for (const selected of [0, 1, 2, 3]) {
-      for (const pulse of [0, 44, 100]) {
-        const tissue = createTissue()
-        settleTissue(tissue, { ...inputs, selected, pulse }, 0)
-        const cell = tissue.cells[selected]
-        expect([cell.x, cell.y, cell.rx, cell.ry]).toEqual([CHAMBER.x, CHAMBER.y, CHAMBER.rx, CHAMBER.ry])
-        const slack = organSlack(cell, pulse)
-        // How far inside the membrane a point is, as a share of the membrane's radius in that direction.
-        const depth = (x: number, y: number, breath: number) => {
-          const theta = Math.atan2((y - cell.y) / cell.ry, (x - cell.x) / cell.rx)
-          const wall = membranePoint(cell, theta, breath)
-          return 1 - Math.hypot(x - cell.x, y - cell.y) / Math.hypot(wall.x - cell.x, wall.y - cell.y)
+      run(tissue, { ...rest, selected }, 2)
+      expect(whole(tissue)).toEqual([0, 1, 2, 3, 4].map((index) => index === selected))
+      // Every other cell gives its silver back entirely, soma and all: only its letter is left.
+      tissue.cells.forEach((cell, index) => { if (index !== selected) expect(silver(cell, 0)).toBe(0) })
+    }
+    run(tissue, rest, 2)
+    expect(whole(tissue)).toEqual([false, false, false, false, true])
+  })
+
+  test('Impregnation carries the latent silver further along the cells it only touches', () => {
+    const reach = (impregnation: number) => {
+      const tissue = createTissue()
+      settleTissue(tissue, { ...rest, impregnation }, 0)
+      return tissue.cells.slice(0, CORE).map((cell) => cell.extent)
+    }
+    const [none, some, all] = [reach(0), reach(44), reach(100)]
+    expect(none).toEqual([0, 0, 0, 0])
+    some.forEach((extent, index) => {
+      expect(extent).toBeGreaterThan(none[index])
+      expect(all[index]).toBeGreaterThan(extent)
+    })
+    const tissue = createTissue()
+    settleTissue(tissue, rest, 0)
+    const cell = tissue.cells[0]
+    // One flat latent density all the way to where the reaction stopped: the deposit breaks up, it never fades.
+    for (const share of [0, .5, .99]) expect(silver(cell, cell.extent * share)).toBeCloseTo(LATENT, 9)
+    expect(silver(cell, cell.extent)).toBe(0)
+    expect(silver(tissue.cells[CORE], tissue.cells[CORE].reach)).toBe(1)
+  })
+
+  test('the reaction is given back from the tips, then spreads out from the soma of the next cell', () => {
+    const tissue = createTissue()
+    settleTissue(tissue, rest, 0)
+    run(tissue, { ...rest, selected: 2 }, .2)
+    const [taking, giving] = [tissue.cells[2], tissue.cells[CORE]]
+    expect(silver(giving, 0)).toBe(1)
+    expect(silver(giving, giving.reach)).toBe(0)
+    expect(giving.front).toBeGreaterThan(-FADE)
+    // The silver moves: the chosen cell waits while the core still holds more than its root.
+    expect(silver(taking, 0)).toBe(0)
+    let waited = .2
+    for (; giving.front > FADE; waited += FRAME) stepTissue(tissue, { ...rest, selected: 2 }, FRAME)
+    expect(waited).toBeLessThan(.7)
+    run(tissue, { ...rest, selected: 2 }, .1)
+    expect(silver(taking, 0)).toBe(1)
+    expect(silver(taking, taking.reach)).toBe(0)
+    expect(silver(giving, 0)).toBe(0)
+  })
+
+  test('the lettering waits for the slide to clear: while it is set, no other cell is drawn black, latent or at another scale', () => {
+    // At Impregnation 100 a touched cell's silver takes longer to go than the core's: the slide waits for it too.
+    const drawn: string[] = []
+    for (const impregnation of [44, 100]) {
+      const tissue = createTissue()
+      settleTissue(tissue, { ...rest, impregnation }, 0)
+      expect(cleared(tissue)).toBe(true)
+      let waiting = 0
+      for (const selected of [1, 3, 0, -1]) {
+        for (let step = 0; step < steps(1.5); step++) {
+          stepTissue(tissue, { ...rest, impregnation, selected }, FRAME)
+          if (!cleared(tissue)) {
+            waiting++
+            continue
+          }
+          tissue.cells.forEach((cell, index) => {
+            if (index === tissue.black) return
+            // At a tool nothing else is drawn; at home a module cell is at most latent, and never magnified.
+            const allowed = selected < 0 && !cell.lens ? LATENT : 0
+            for (let at = -7; at < cell.pieces.length; at += 7) {
+              const density = silver(cell, at < 0 ? 0 : cell.pieces[at + 5], 0)
+              if (density && density !== allowed) drawn.push(`Impregnation ${impregnation}, cell ${index} at ${density} on ${selected}`)
+            }
+          })
         }
-        for (let top = ORGAN.top; top + 12 <= ORGAN.top + ORGAN.height; top += 9) {
-          for (const height of [12, 34, 60]) {
-            const span = chamberSpan(slack, top, top + height)
-            if (!span) continue
-            rows++
-            expect(span.right).toBeGreaterThan(span.left)
-            expect((span.left + span.right) / 2).toBeCloseTo(CHAMBER.x, 9)
-            for (let breath = 0; breath < 40; breath += 1.7) {
-              for (const [x, y] of [[span.left, top], [span.right, top], [span.left, top + height], [span.right, top + height]]) {
-                tightest = Math.min(tightest, depth(x, y, breath))
-              }
+        expect(cleared(tissue), `settled on ${selected}`).toBe(true)
+      }
+      expect(waiting).toBeGreaterThan(60)
+    }
+    expect(drawn.slice(0, 3)).toEqual([])
+  })
+
+  test('each figure is the fit of its arbor at Arborisation 65, measured again: 15 px inside the pia and its floor, centred', () => {
+    const tissue = createTissue(65)
+    for (let index = 0; index < CORE; index++) {
+      const { pieces } = tissue.cells[index]
+      const [xs, ys] = [2, 3].map((axis) => pieces.filter((_, k) => k % 7 === axis))
+      const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+      const s = Math.min(1.7, Math.max(1.3, (FLOOR[index] - PIA - 30) / (bottom - top)))
+      const drawn = figure(index)
+      expect(Math.abs(drawn.s - s), `cell ${index}`).toBeLessThan(1e-3)
+      expect(Math.abs(drawn.x - (SLIDE.width / 2 - s * (left + right) / 2)), `cell ${index}`).toBeLessThan(.25)
+      expect(Math.abs(drawn.y - (PIA + FLOOR[index] - s * (top + bottom)) / 2), `cell ${index}`).toBeLessThan(.25)
+    }
+    expect(figure(CORE)).toEqual({ s: 1, x: 0, y: 0 })
+  })
+
+  test('under load the silver crusts the surfaces of the block, clear of every letter, every soma and every legend', () => {
+    const { crystals } = createTissue()
+    expect(crystals.length / 5).toBeGreaterThan(300)
+    // Every letter and soma, at home and where its figure sets it.
+    const marks = [0, 1, 2, 3, 4].flatMap((index) => [figure(CORE), figure(index)].flatMap(({ s, x, y }) => [LETTERS[index], SOMATA[index]].map((point) => [s * point.x + x, s * point.y + y])))
+    const surfaces = new Set<string>()
+    for (let at = 0; at < crystals.length; at += 5) {
+      const [x, y, angle, length] = crystals.slice(at, at + 4)
+      const [dx, dy] = [Math.cos(angle) * length / 2, Math.sin(angle) * length / 2]
+      // Rooted in the crust: within a few px of the pia or of a cut edge, never in the white matter.
+      const [rx, ry] = [x - dx, y - dy]
+      const surface = [Math.abs(ry - PIA), Math.abs(rx - EDGE), Math.abs(rx - SLIDE.width + EDGE)].findIndex((gap) => gap < 4)
+      expect(surface).toBeGreaterThanOrEqual(0)
+      surfaces.add(['pia', 'left', 'right'][surface])
+      for (const end of [-1, 0, 1]) {
+        const [px, py] = [x + end * dx, y + end * dy]
+        for (const [cx, cy] of marks) expect(Math.hypot(px - cx, py - cy)).toBeGreaterThan(24)
+        // No needle comes within 12 px of a legend, whichever tool is open.
+        expect(py).toBeLessThan(Math.min(...FLOOR) + 24 - 12)
+      }
+    }
+    expect([...surfaces].sort()).toEqual(['left', 'pia', 'right'])
+  })
+
+  test('no two processes of a module cell are herded into a braid: none runs within 1.5 px of another stem for more than 12 px', () => {
+    for (const arbor of [18, 65, 100]) {
+      for (const [index, { pieces }] of createTissue(arbor).cells.entries()) {
+        if (index === CORE) continue
+        // The stem each piece belongs to: a stem's first piece ends one step out from the soma.
+        const stems: number[] = []
+        for (let at = 0, stem = -1; at < pieces.length; at += 7) stems.push(pieces[at + 5] === STEP ? ++stem : stem)
+        const near = (px: number, py: number, at: number) => {
+          const [ax, ay, bx, by] = pieces.slice(at, at + 4)
+          const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)))
+          return Math.hypot(ax + t * (bx - ax) - px, ay + t * (by - ay) - py)
+        }
+        // Along each run of pieces drawn end to end, the longest stretch lying against a process of another stem.
+        let run = 0
+        for (let piece = 0; piece < stems.length; piece++) {
+          const at = piece * 7
+          const [mx, my] = [(pieces[at] + pieces[at + 2]) / 2, (pieces[at + 1] + pieces[at + 3]) / 2]
+          const close = stems.some((stem, other) => stem !== stems[piece] && near(mx, my, other * 7) < 1.5)
+          const joined = piece > 0 && pieces[at] === pieces[at - 5] && pieces[at + 1] === pieces[at - 4]
+          run = close ? (joined ? run : 0) + 1 : 0
+          expect(run * STEP, `cell ${index} at Arborisation ${arbor}, near ${Math.round(mx)}, ${Math.round(my)}`).toBeLessThanOrEqual(12)
+        }
+      }
+    }
+  })
+
+  test('impulses never queue up: a cell holds no more than a spike, and a cell that gives its silver back holds none', () => {
+    // While a track plays at its highest pitch the arrows run at its rate, and the backlog never passes a spike.
+    const playing: TissueInputs = { ...rest, selected: 3, firing: 8.7 }
+    const tissue = createTissue()
+    settleTissue(tissue, playing, 0)
+    let most = 0
+    for (let step = 0; step < steps(60); step++) {
+      stepTissue(tissue, playing, FRAME)
+      most = Math.max(most, tissue.cells[3].march)
+    }
+    expect(most).toBeLessThanOrEqual(3)
+    // Stopped, the arrows come to rest within two isochrones, the last impulse already fired included, and the
+    // plate is still until the cell next fires on its own.
+    const stopped = { ...playing, firing: 0 }
+    let moving = 0
+    for (let step = 0; step < steps(3); step++) if (stepTissue(tissue, stopped, FRAME)) moving++
+    expect(moving * FRAME).toBeLessThan(2 * ISOCHRONE_S + .1)
+    expect(tissue.cells[3].march).toBe(0)
+    // Left while it plays, the Media cell drops its impulses at once: only the cell taken whole carries any.
+    const left = createTissue()
+    settleTissue(left, playing, 0)
+    run(left, playing, 30)
+    stepTissue(left, { ...rest, selected: 0 }, FRAME)
+    expect([left.cells[3].march, left.cells[3].phase]).toEqual([0, 0])
+    // A spike on a spike under way is capped, and still ends its arrows on an isochrone.
+    const spiked = createTissue()
+    settleTissue(spiked, rest, 0)
+    fire(spiked, 0, 3)
+    stepTissue(spiked, rest, ISOCHRONE_S / 2)
+    fire(spiked, 0, 3)
+    expect(spiked.cells[CORE].march).toBeCloseTo(3.5, 9)
+  })
+
+  test('the silver is a precipitate: every grain of every cell is black, latent or bare through a whole transition', () => {
+    const tissue = createTissue()
+    settleTissue(tissue, rest, 0)
+    const densities = new Map<number, number>()
+    let fronts = 0
+    for (const selected of [3, 1, -1]) {
+      for (let step = 0; step < 60; step++) {
+        stepTissue(tissue, { ...rest, selected }, FRAME)
+        for (const cell of tissue.cells) {
+          for (let at = 0; at < cell.pieces.length; at += 7) {
+            for (const grain of [0, .27, .5, .73, .999]) {
+              const density = silver(cell, cell.pieces[at + 5], grain)
+              densities.set(density, (densities.get(density) ?? 0) + 1)
             }
           }
+          // The soma goes with its root cones: never black once the front has fallen back past half its depth.
+          if (cell.front < FADE / 2) expect(silver(cell, 0)).toBeLessThan(1)
+          if (cell.front > -FADE && cell.front < cell.reach + FADE) fronts++
         }
-        // The label and the title of the organ both have room at the top of the box.
-        expect(chamberSpan(slack, ORGAN.top + 12, ORGAN.top + 23)).not.toBeNull()
       }
     }
-    expect(rows).toBeGreaterThan(900)
-    expect(tightest).toBeGreaterThan(0)
-    // A stronger pulse lets the membrane dip further in, so the usable span narrows; with no room it is null.
-    const calm = chamberSpan(.02, 260, 294)
-    const wild = chamberSpan(.16, 260, 294)
-    expect(wild!.right - wild!.left).toBeLessThan(calm!.right - calm!.left)
-    expect(chamberSpan(.16, CHAMBER.y - CHAMBER.ry, CHAMBER.y - CHAMBER.ry + 12)).toBeNull()
-    const tissue = createTissue()
-    expect(organSlack(tissue.cells[0], 100)).toBeGreaterThan(organSlack(tissue.cells[0], 0))
+    expect([...densities.keys()].sort()).toEqual([0, LATENT, 1])
+    expect([...densities.values()].reduce((sum, count) => sum + count)).toBeGreaterThan(1e6)
+    expect(fronts).toBeGreaterThan(60)
+    // Near the front the grains decide: the nearer it has come, the more of them are black.
+    const cell = tissue.cells[CORE]
+    cell.front = 100
+    expect([.1, .4, .7].map((grain) => silver(cell, 100 - FADE / 2, grain))).toEqual([1, 1, 0])
   })
 
-  test('the colony is reproducible: two seeded tissues are identical', () => {
-    const [a, b] = [createTissue(), createTissue()]
-    expect(a.cells.map((cell) => [cell.amplitudes, cell.phases, cell.spines])).toEqual(b.cells.map((cell) => [cell.amplitudes, cell.phases, cell.spines]))
-  })
-
-  test('a pulse fired from the nucleus travels its vessel and flashes the cell it reaches', () => {
-    const tissue = createTissue()
-    settleTissue(tissue, inputs, 0)
-    firePulse(tissue, 'all', 0)
-    expect(tissue.pulses).toHaveLength(CORE)
-    expect(tissue.pulses.every((pulse) => tissue.vessels[pulse.vessel].from === NUCLEUS)).toBe(true)
-    expect(tissue.heldUntil).toBe(PULSE_HOLD_MS)
-    for (let step = 0; step < steps(.6) && tissue.pulses.length; step++) stepTissue(tissue, inputs, FRAME)
-    expect(tissue.pulses).toHaveLength(0)
-    for (let cell = 0; cell < CORE; cell++) expect(tissue.cells[cell].flash).toBeGreaterThan(.5)
-  })
-
-  test('Synapse Speed raises conduction velocity and Membrane Pulse quickens the breath', () => {
-    const travelled = (speed: number) => {
-      const tissue = createTissue()
-      firePulse(tissue, 0, 0)
-      for (let step = 0; step < 12; step++) stepTissue(tissue, { ...inputs, speed }, FRAME)
-      return tissue.pulses[0].t
-    }
-    expect(travelled(100)).toBeGreaterThan(travelled(53))
-    expect(travelled(53)).toBeGreaterThan(travelled(15))
-    const breath = (pulse: number) => {
-      const tissue = createTissue()
-      stepTissue(tissue, { ...inputs, pulse }, 1)
-      return tissue.breath
-    }
-    expect(breath(100)).toBeGreaterThan(breath(44))
-    expect(breath(44)).toBeGreaterThan(breath(0))
-  })
-
-  test('a still frame holds a fresh pulse mid-vessel, then clears it once the hold has passed', () => {
-    const tissue = createTissue()
-    firePulse(tissue, 2, 1000)
-    settleTissue(tissue, inputs, 1000 + PULSE_HOLD_MS - 1)
-    expect(tissue.pulses.map((pulse) => pulse.t)).toEqual([.75])
-    settleTissue(tissue, inputs, 1000 + PULSE_HOLD_MS)
-    expect(tissue.pulses).toEqual([])
-  })
-
-  test('a differentiated organ fills the chamber and dims every other module cell', () => {
-    const tissue = createTissue()
-    settleTissue(tissue, { ...inputs, selected: 1 }, 0)
-    expect(tissue.swell).toBeCloseTo(1, 9)
-    for (let cell = 0; cell <= CORE; cell++) expect(tissue.cells[cell].dim).toBe(cell === 1 ? 0 : 1)
-  })
-
-  test('vessel curves start and end on their anchors with a unit tangent everywhere', () => {
-    const tissue = createTissue()
-    tissue.vessels.forEach((_, index) => {
-      const curve = vesselCurve(tissue, index)
-      expect(bezierPoint(curve, 0)).toEqual(curve[0])
-      expect(bezierPoint(curve, 1)).toMatchObject({ x: expect.closeTo(curve[3].x, 9), y: expect.closeTo(curve[3].y, 9) })
-      for (const t of [0, .25, .5, .75, 1]) {
-        const tangent = bezierTangent(curve, t)
-        expect(Math.hypot(tangent.x, tangent.y)).toBeCloseTo(1, 9)
+  test('a magnified cell is drawn alone in its field, and no other cell is drawn at two scales on the way', () => {
+    for (const arbor of [18, 100]) {
+      const tissue = createTissue(arbor)
+      for (let index = 0; index < CORE; index++) {
+        const { s, x, y } = figure(index)
+        expect(s).toBeGreaterThanOrEqual(1.3)
+        expect(s).toBeLessThanOrEqual(1.7)
+        const cell = tissue.cells[index]
+        const { pieces } = framed(cell, index, arbor)
+        for (let at = 0; at < pieces.length; at += 7) {
+          // Both ends: a piece the field cuts is not drawn at all.
+          for (const [px, py] of [[pieces[at], pieces[at + 1]], [pieces[at + 2], pieces[at + 3]]]) {
+            const [u, v] = [s * px + x, s * py + y]
+            expect(u).toBeGreaterThanOrEqual(EDGE)
+            expect(u).toBeLessThanOrEqual(SLIDE.width - EDGE)
+            expect(v).toBeGreaterThanOrEqual(PIA)
+            expect(v).toBeLessThanOrEqual(FLOOR[index])
+          }
+        }
+        // It is the same arbor, cut: every piece it draws is a piece the cell grows at home.
+        const home = new Set(cell.pieces.map((_, at) => at).filter((at) => at % 7 === 0).map((at) => cell.pieces.slice(at, at + 7).join()))
+        for (let at = 0; at < pieces.length; at += 7) expect(home.has(pieces.slice(at, at + 7).join())).toBe(true)
+        expect(pieces.length / cell.pieces.length, `cell ${index} at ${arbor}`).toBeGreaterThan(.6)
       }
+    }
+    // Magnified, a finer setting still adds branches and never moves or cuts one that was drawn.
+    const drawn = (arbor: number) => createTissue(arbor).cells.slice(0, CORE).map((cell, index) => {
+      const { pieces } = framed(cell, index, arbor)
+      return new Set(pieces.map((_, at) => at).filter((at) => at % 7 === 0).map((at) => pieces.slice(at, at + 4).join()))
     })
+    const [coarse, fine] = [drawn(40), drawn(90)]
+    coarse.forEach((pieces, index) => {
+      expect(fine[index].size).toBeGreaterThan(pieces.size)
+      for (const piece of pieces) expect(fine[index].has(piece)).toBe(true)
+    })
+    // Moving from one cell to another and back to the core, a cell is magnified only while it is chosen or
+    // still giving its silver back, and its latent silver returns only once no cell is magnified.
+    const tissue = createTissue()
+    settleTissue(tissue, rest, 0)
+    let returned = 0
+    for (const selected of [0, 2, -1]) {
+      for (let step = 0; step < 60; step++) {
+        const [extents, fronts] = [tissue.cells.map((cell) => cell.extent), tissue.cells.map((cell) => cell.front)]
+        stepTissue(tissue, { ...rest, selected }, FRAME)
+        tissue.cells.forEach((cell, index) => {
+          if (cell.lens) expect(index === selected || fronts[index] > -FADE).toBe(true)
+          if (cell.lens) expect(cell.extent).toBe(0)
+          if (cell.extent > extents[index]) returned++
+          if (cell.extent > extents[index]) expect(tissue.cells.some((other) => other.lens)).toBe(false)
+        })
+      }
+    }
+    expect(returned).toBeGreaterThan(20)
+    expect(tissue.cells.map((cell) => cell.lens)).toEqual([false, false, false, false, false])
+    // Under load the crystals are thrown down clear of every letter, at home and where a figure sets it.
+    const { crystals } = createTissue()
+    for (let index = 0; index < CORE; index++) {
+      const { s, x, y } = figure(index)
+      for (const letter of [LETTERS[index], { x: s * LETTERS[index].x + x, y: s * LETTERS[index].y + y }]) {
+        for (let at = 0; at < crystals.length; at += 5) expect(Math.hypot(crystals[at] - letter.x, crystals[at + 1] - letter.y)).toBeGreaterThan(24)
+      }
+    }
+  })
+
+  test('an impulse moves every arrow on by one isochrone, so the picture comes back to itself', () => {
+    const tissue = createTissue()
+    settleTissue(tissue, rest, 0)
+    const cell = tissue.cells[CORE]
+    const spacing = isochrone(rest.velocity)
+    const before = arrows(cell, spacing)
+    fire(tissue, 0, 2)
+    expect(tissue.heldUntil).toBe(HOLD_MS)
+    stepTissue(tissue, rest, ISOCHRONE_S / 2)
+    expect(cell.phase).toBeCloseTo(spacing / 2, 9)
+    expect(arrows(cell, spacing)).not.toEqual(before)
+    run(tissue, rest, ISOCHRONE_S * 2)
+    expect(cell.march).toBe(0)
+    expect(arrows(cell, spacing)).toEqual(before)
+    // A still frame holds a fresh impulse half way, then lets it go.
+    fire(tissue, 1000)
+    settleTissue(tissue, rest, 1000 + HOLD_MS - 1)
+    expect(cell.phase).toBeCloseTo(spacing / 2, 9)
+    settleTissue(tissue, rest, 1000 + HOLD_MS)
+    expect(cell.phase).toBe(0)
+  })
+
+  test('Conduction Velocity sets the isochrones farther apart, and the cell fires on its own, faster under load or a track', () => {
+    const settled = createTissue()
+    settleTissue(settled, rest, 0)
+    const cell = settled.cells[CORE]
+    expect(arrows(cell, isochrone(100)).length).toBeLessThan(arrows(cell, isochrone(15)).length)
+    const fired = (inputs: TissueInputs) => {
+      const tissue = createTissue()
+      settleTissue(tissue, inputs, 0)
+      let impulses = 0
+      for (let step = 0; step < steps(8); step++) {
+        const before = tissue.cells[tissue.black].march
+        stepTissue(tissue, inputs, FRAME)
+        if (tissue.cells[tissue.black].march > before) impulses++
+      }
+      return impulses
+    }
+    expect(fired(rest)).toBeGreaterThan(1)
+    expect(fired({ ...rest, stress: true })).toBeGreaterThan(fired(rest) * 2)
+    expect(fired({ ...rest, selected: 3, firing: 4.3 })).toBeGreaterThan(fired({ ...rest, stress: true }))
+  })
+
+  test('regrowing keeps where the reaction stands', () => {
+    const tissue = createTissue(65)
+    settleTissue(tissue, { ...rest, selected: 1 }, 0)
+    regrow(tissue, 65)
+    regrow(tissue, 100)
+    expect(tissue.arbor).toBe(100)
+    expect(whole(tissue)).toEqual([false, true, false, false, false])
+    run(tissue, { ...rest, selected: 1 }, .1)
+    regrow(tissue, 30)
+    expect(tissue.cells[1].front).toBeLessThanOrEqual(tissue.cells[1].reach + FADE)
   })
 })
 
