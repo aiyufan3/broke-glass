@@ -61,7 +61,8 @@ test('an excited body repels its neighbours at short range, and nothing moves wi
   expect(displacement(.58)).toBeGreaterThan(2)
   expect(displacement(1)).toBeGreaterThan(displacement(.58))
   expect(Math.abs(displacement(0))).toBeLessThan(1e-6)
-})
+  // Every frame re-samples the whole field: about 1.7 s locally under coverage, 9 to 11 s on a slow CI runner.
+}, 60_000)
 
 test('a grain only ever falls: along its path the ground under it never rises until the shore swallows it', () => {
   let checked = 0
@@ -108,7 +109,8 @@ test('the singularity is the deepest place on the sheet: no module well reaches 
     expect(shoreRadius(field)).toBe(HORIZON)
   }
   expect(checked).toBe(125)
-})
+  // Whole-field samplings at every warp: about 1.2 s locally under coverage, over 6 s on a slow CI runner.
+}, 60_000)
 
 test('a still frame is a fixed point: settling twice with the same inputs leaves every grain, body and contour where it was', () => {
   for (const selected of [-1, 0, 1, 2, 3]) {
@@ -194,7 +196,8 @@ test('a probe that moved alone re-samples only round itself, and leaves the grou
     }
   }
   expect(partial).toBeGreaterThan(80)
-})
+  // A whole re-sampling beside every probe frame: about 1.4 s locally under coverage, over 5 s on a slow CI runner.
+}, 60_000)
 
 test('in flight the ground is sampled at every other grid point, and landed it is exactly the still frame, at any frame rate', () => {
   // Whole-ms intervals of a throttled phone: one of them leaves the frame before the landing a millionth past the floor.
@@ -583,7 +586,9 @@ test('no horizon ever crosses another: beds stay in order through folding, fault
     }
   }
   expect(thinnest).toBeGreaterThan(1)
-})
+  // Every bed through folding, faulting, waves and excavation: about 1.1 s locally under coverage, about as long as
+  // the FieldOS sweeps that have taken over 5 s on a slow CI runner.
+}, 60_000)
 
 test('every dot the floor draws shrinks with depth and the floor never holds more than Proliferation, whatever the field does', () => {
   // The controls move between and during runs, so the lattice is laid out again, bursts are shed and the

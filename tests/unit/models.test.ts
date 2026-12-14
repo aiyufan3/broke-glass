@@ -88,7 +88,8 @@ describe('FieldOS · potential', () => {
     expect(field.depth.some((value, index) => Math.abs(value - before[index]) > .01)).toBe(true)
     for (let step = 12; step < steps(1.6); step++) stepField(field, rest, step * 1000 * FRAME, 1000 * FRAME)
     expect(field.ripples).toHaveLength(0)
-  })
+    // A ripple re-samples the whole field on every frame: about 1.2 s locally under coverage, over 5 s on a slow CI runner.
+  }, 60_000)
 
   test('climbing out brings every body up out of the floor and springs it back home', () => {
     const field = createField()
@@ -1320,7 +1321,8 @@ describe('AeroOS · water', () => {
     stepWater(kept, rest, FRAME)
     stepWater(old, { ...rest, tension: 41 }, FRAME)
     expect(Math.max(...Array.from(old.eta, (height, ray) => Math.abs(height - kept.eta[ray])))).toBeLessThan(.5)
-  })
+    // Every mode stepped through the drag and the swell: about 1 s locally under coverage, 5 s on a slow CI runner.
+  }, 60_000)
 
   test('a released orb floats on the waterline while the others take on the index of water', () => {
     const floating = settled({ selected: 0 })
