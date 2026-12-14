@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     server: { strictPort: true },
+    // The page is one module script with no import(), so Vite never writes a <link rel="modulepreload">
+    // and its polyfill for one would ship in the largest script with nothing to do.
+    build: { modulePreload: { polyfill: false } },
     plugins: [
       react(),
       tailwindcss(),
