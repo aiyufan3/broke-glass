@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { BODY_HOMES, CORE, HORIZON, createField, probeReading, settleField, stepField } from '../../src/themes/field/potential'
+import { BODY_HOMES, CORE, HORIZON, NAME_REACH, createField, depthAt, interval, probeReading, settleField, shoreRadius, stepField } from '../../src/themes/field/potential'
 import type { FieldInputs } from '../../src/themes/field/potential'
 import { COORDINATES, createCloud, encodeBits, settleCloud } from '../../src/themes/quantum/cloud'
 import { APERTURE, EYE, SLAB, SLABS, SURFACE, createFlight, settleFlight, toScreen, toView } from '../../src/themes/spatial/camera'
@@ -20,18 +20,20 @@ import { paradigms } from '../../src/data/paradigms'
 const FRAME_MS = 1000 / 60
 const rest: FieldInputs = { warp: .58, levels: 30, drift: 0, stress: false, selected: -1 }
 
-test('with no mass every equipotential is a circle around the singularity', () => {
+test('with no mass every contour is a circle round the singularity, at the radius its depth puts it', () => {
   const field = createField()
   settleField(field, { ...rest, warp: 0 }, 0)
+  const step = interval(field)
   let worst = 0
-  for (const { data, count } of [field.major, field.minor]) {
+  for (const { data, count } of [field.major, field.minor, field.shore]) {
     for (let index = 0; index < count * 4; index += 2) {
       const radius = Math.hypot(data[index] - CORE.x, data[index + 1] - CORE.y)
-      const ring = Math.round((radius - HORIZON) / field.spacing)
-      worst = Math.max(worst, Math.abs(radius - HORIZON - ring * field.spacing))
+      // Depth is shore / radius, so the level k · interval below the shore is the circle of radius shore / (1 − k · interval).
+      const ring = Math.max(1e-4, Math.round((1 - HORIZON / radius) / step) * step)
+      worst = Math.max(worst, Math.abs(radius - HORIZON / (1 - ring)))
     }
   }
-  expect(field.major.count + field.minor.count).toBeGreaterThan(2000)
+  expect(field.major.count + field.minor.count + field.shore.count).toBeGreaterThan(2000)
   expect(worst).toBeLessThan(.5)
 })
 
@@ -41,7 +43,7 @@ test('Gravity Warp raises the probed potential monotonically from the bare singu
     const field = createField()
     field.pointer = probe
     settleField(field, { ...rest, warp }, 0)
-    return probeReading(field).potential
+    return probeReading(field)
   })
   expect(readings[0]).toBeCloseTo(100 / Math.hypot(probe.x - CORE.x, probe.y - CORE.y), 6)
   readings.slice(1).forEach((value, index) => expect(value).toBeGreaterThan(readings[index]))
@@ -60,6 +62,138 @@ test('an excited body repels its neighbours at short range, and nothing moves wi
   expect(displacement(.58)).toBeGreaterThan(2)
   expect(displacement(1)).toBeGreaterThan(displacement(.58))
   expect(Math.abs(displacement(0))).toBeLessThan(1e-6)
+})
+
+test('a grain only ever falls: along its path the ground under it never rises until the shore swallows it', () => {
+  let checked = 0
+  for (const drift of [.28, 1]) {
+    for (const warp of [0, 1]) {
+      const field = createField()
+      const inputs = { ...rest, warp, drift }
+      settleField(field, inputs, 0)
+      let depths = field.grains.map((grain) => depthAt(field, grain.x, grain.y))
+      for (let step = 0; step < 150; step++) {
+        stepField(field, inputs, step * FRAME_MS, FRAME_MS)
+        const next = field.grains.map((grain) => depthAt(field, grain.x, grain.y))
+        next.forEach((depth, index) => {
+          // A swallowed grain is set down again out on the plain, 340 px from the core: the only way its ground can rise is by a jump to the edge.
+          const { x, y } = field.grains[index]
+          if (depth < depths[index] - 1e-6) expect(Math.hypot(x - CORE.x, y - CORE.y), `grain ${index} rose at drift ${drift}, warp ${warp}`).toBeGreaterThan(330)
+          checked++
+        })
+        depths = next
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(3000)
+  // 600 frames of the full field, contours included: about 2 s locally, much longer under coverage.
+}, 60_000)
+
+test('the singularity is the deepest place on the sheet: no module well reaches its shore at any Gravity Warp, hovered or under stress', () => {
+  let checked = 0
+  for (const warp of [0, .25, .58, .8, 1]) {
+    for (const hover of [-1, 0, 1, 2, 3]) {
+      for (const stress of [false, true]) {
+        for (const time of stress ? [0, 119, 238, 357] : [0]) {
+          const field = createField()
+          field.hover = hover
+          settleField(field, { ...rest, warp, stress }, time)
+          for (const body of field.bodies) expect(depthAt(field, body.x, body.y), `warp ${warp}, hover ${hover}, stress ${stress}`).toBeLessThan(.95)
+          checked++
+        }
+      }
+    }
+    const field = createField()
+    settleField(field, { ...rest, warp }, 0)
+    expect(depthAt(field, CORE.x, CORE.y)).toBe(1)
+    expect(shoreRadius(field)).toBe(HORIZON)
+  }
+  expect(checked).toBe(125)
+})
+
+test('a still frame is a fixed point: settling twice with the same inputs leaves every grain, body and contour where it was', () => {
+  for (const selected of [-1, 0, 1, 2, 3]) {
+    for (const inputs of [{ ...rest, selected }, { ...rest, selected, warp: 1, drift: 1, stress: true }]) {
+      const field = createField()
+      settleField(field, inputs, 240)
+      const first = JSON.stringify([field.grains, field.bodies, field.shore.count, field.major.count, field.minor.count])
+      for (let again = 0; again < 3; again++) settleField(field, inputs, 240)
+      expect(JSON.stringify([field.grains, field.bodies, field.shore.count, field.major.count, field.minor.count])).toBe(first)
+    }
+  }
+})
+
+test('fallen in, the shore of the floor is whole: it has a segment in every degree round the singularity', () => {
+  for (const levels of [8, 30, 48]) {
+    const field = createField()
+    settleField(field, { ...rest, levels, selected: 2 }, 0)
+    const degrees = new Set<number>()
+    const { data, count } = field.shore
+    for (let index = 0; index < count * 4; index += 2) degrees.add(Math.floor((Math.atan2(data[index + 1] - field.core.y, data[index] - field.core.x) / Math.PI * 180 + 360) % 360))
+    expect(degrees.size, `${levels} levels`).toBe(360)
+  }
+})
+
+test('a name is set on the level halfway between two contours, so no contour ever crosses it', () => {
+  for (const warp of [0, .58, 1]) {
+    for (const levels of [8, 30, 48]) {
+      const field = createField()
+      settleField(field, { ...rest, warp, levels }, 0)
+      const step = interval(field)
+      for (const line of field.names) {
+        const depths = Array.from({ length: line.length / 2 }, (_, point) => depthAt(field, line[point * 2], line[point * 2 + 1]))
+        // One level along the whole line, and that level is half a step from the contours either side of it.
+        expect(Math.max(...depths) - Math.min(...depths), `warp ${warp}, ${levels} levels`).toBeLessThan(step * .02)
+        expect(Math.abs((1 - depths[NAME_REACH]) / step % 1 - .5)).toBeLessThan(.02)
+        // Consecutive points are a px of arc apart: the line is traced, not jumped.
+        for (let point = 1; point < line.length / 2; point++) expect(Math.hypot(line[point * 2] - line[point * 2 - 2], line[point * 2 + 1] - line[point * 2 - 1])).toBeCloseTo(1, 1)
+      }
+    }
+  }
+})
+
+test('a crater dragged at the singularity stops on its wall: it keeps its dent, and its name stays up on the ground', () => {
+  for (const warp of [.58, 1]) {
+    for (let index = 0; index < 4; index++) {
+      const field = createField()
+      const inputs = { ...rest, warp }
+      settleField(field, inputs, 0)
+      field.drag = index
+      field.dragTarget = { ...CORE }
+      for (let step = 0; step < 120; step++) stepField(field, inputs, step * FRAME_MS, FRAME_MS)
+      const body = field.bodies[index]
+      const label = `body ${index}, warp ${warp}`
+      // Deeper than the bare singularity would be there: the clamp has left the crater mass to show.
+      expect(depthAt(field, body.x, body.y) - HORIZON / Math.hypot(body.x - CORE.x, body.y - CORE.y), label).toBeGreaterThan(.1)
+      // Every point of the name's line is clear of the floor and of the shore's own band.
+      const line = field.names[index]
+      for (let point = 0; point < line.length; point += 2) expect(depthAt(field, line[point], line[point + 1]), label).toBeLessThan(.92)
+    }
+  }
+})
+
+test('a probe that moved alone re-samples only round itself, and leaves the ground exactly as a whole re-sampling would', () => {
+  const inputs = { ...rest, warp: 1 }
+  const [alone, whole] = [createField(), createField()]
+  for (const field of [alone, whole]) {
+    field.pointerInside = true
+    settleField(field, inputs, 0)
+  }
+  let partial = 0
+  for (let step = 0; step < 90; step++) {
+    // A loop past the funnel's shore and over two craters, so the dent leaves ground it pressed on every frame.
+    const pointer = { x: 150 + Math.cos(step / 9) * 70, y: 420 + Math.sin(step / 9) * 110 }
+    for (const field of [alone, whole]) field.pointer = { ...pointer }
+    whole.sampled = ''
+    for (const field of [alone, whole]) stepField(field, inputs, step * FRAME_MS, FRAME_MS)
+    if (alone.dirty) partial++
+    expect(alone.depth.every((depth, cell) => depth === whole.depth[cell]), `frame ${step}`).toBe(true)
+    for (const set of ['major', 'minor', 'shore'] as const) {
+      expect(alone[set].count, `${set}, frame ${step}`).toBe(whole[set].count)
+      expect(alone[set].data.subarray(0, alone[set].count * 4)).toEqual(whole[set].data.subarray(0, whole[set].count * 4))
+    }
+  }
+  expect(partial).toBeGreaterThan(80)
 })
 
 function gapToMembrane(cell: Cell, point: Vec, breath: number) {

@@ -44,6 +44,14 @@ import { paradigmIds } from '../../src/data/paradigms'
  *
  *              field   wetware quantum telemetry spatial strata  infinity aero
  *   aero       0.5472  0.4836  0.6049  0.1923    0.3891  0.1624  0.2472   —
+ *
+ * Re-measured with FieldOS redrawn as a shaded relief (2026-12-13), in the focus device, and again
+ * on 2026-12-14 with its lamp on the funnel alone. The other seven plates are unchanged. A cream
+ * plain with one black floor, FieldOS is now nearest TelemetryOS, at 0.1326; the closest pair on
+ * the sheet is InfinityOS / TelemetryOS, at 0.1199.
+ *
+ *              field   wetware quantum telemetry spatial strata  infinity aero
+ *   field      —       0.6156  0.7353  0.1326    0.5614  0.3348  0.1580   0.2381
  */
 export const SILHOUETTE_FLOOR = 0.043
 

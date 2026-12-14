@@ -1,39 +1,60 @@
 export type Vec = { x: number; y: number }
 
 export const SURFACE = { width: 377, height: 836 } as const
-export const CORE: Vec = { x: 189, y: 322 }
-const WORKSPACE: Vec = { x: 188, y: 404 }
-export const RIM = 168
-export const HORIZON = 30
-export const BODY_HOMES: readonly Vec[] = [{ x: 86, y: 236 }, { x: 279, y: 270 }, { x: 109, y: 453 }, { x: 277, y: 476 }]
+/** The singularity: the deepest place on the sheet. */
+export const CORE: Vec = { x: 214, y: 318 }
+/** Where the viewer lands: the camera that falls into the well brings the singularity here. */
+export const WORKSPACE: Vec = { x: 188.5, y: 437 }
+/** Shore of the singularity's floor: every well is level below it. */
+export const HORIZON = 76
+/** Radius of the floor on screen once the viewer has fallen to it. */
+export const RIM = 150
+/** The four modules on one fall line, in the order of the descent: Console lowest, Media highest. */
+export const BODY_HOMES: readonly Vec[] = [{ x: 158, y: 456 }, { x: 137, y: 508 }, { x: 107, y: 583 }, { x: 66, y: 684 }]
+/** Where each name is set: the point of the ground its line passes through. */
+export const NAME_ANCHORS: readonly Vec[] = [{ x: 190, y: 470 }, { x: 110, y: 500 }, { x: 142, y: 604 }, { x: 38, y: 636 }]
 
-const BODY_MASS = [.2, .25, .22, .18]
-const BODY_SOFTENING = 8
-const PROBE_MASS = .07
-const PROBE_SOFTENING = 8
-const CELL = 4
-const COLS = Math.ceil(SURFACE.width / CELL) + 1
-const ROWS = Math.ceil(SURFACE.height / CELL) + 1
-const FIELD_EXTENT = 540
-const MAX_LEVELS_PER_CELL = 5
-const SEGMENT_CAPACITY = 26000
-const BEAD_COUNT = 120
-const WAVE_LIFE = .95
+const BODY_MASS = [.033, .04, .048, .055]
+const BODY_SOFTENING = 11
+/** No body may dig deeper than this, whatever its charge or the stress on it: the singularity stays the deepest place. */
+const DEEPEST = .9
+/** A dragged crater stops this far from the singularity: nearer, the clamp would take all its mass, and the floor its name. */
+const WALL = HORIZON / DEEPEST + 2 * BODY_SOFTENING
+const PROBE_MASS = .03
+const PROBE_SOFTENING = 7
+/** The probe is a finger on a rubber sheet: its dent has a rim this many px out, and the ground beyond it does not feel it. */
+const PROBE_REACH = 40
+export const CELL = 2
+export const COLS = Math.ceil(SURFACE.width / CELL) + 1
+export const ROWS = Math.ceil(SURFACE.height / CELL) + 1
+const FIELD_EXTENT = 560
+/** Intermediate contours closer than this many px to the next are left out, as a cartographer drops them on a cliff. */
+const MIN_GAP = 2.6
+const MAX_LEVELS_PER_CELL = 6
+/** The most any extreme of the controls has drawn is 16,063 minor segments (Gravity Warp 100, 48 levels, stress). */
+const SEGMENT_CAPACITY = 24000
+const GRAIN_COUNT = 14
+/** Where a swallowed grain is set down again: just beyond the funnel's walls, where it can be seen to fall. */
+const RESPAWN = 340
 const RIPPLE_LIFE = 1.5
 const RIPPLE_SPEED = 430
 const RIPPLE_WIDTH = 58
 const RIPPLE_WAVELENGTH = 44
+/** How far a name line runs each way from its anchor, in px of arc. */
+export const NAME_REACH = 80
 
 type Body = { home: Vec; x: number; y: number; vx: number; vy: number; charge: number; mass: number }
-type Bead = { x: number; y: number; tailX: number; tailY: number; ring: number; fraction: number; seated: boolean }
+/** A grain spiralling down a well, and the TRAIL points it passed through. */
+type Grain = { x: number; y: number; seed: Vec & { angle: number }; angle: number; trail: Float32Array }
 type Ripple = { age: number; gain: number }
-type Interference = { age: number; a: Vec; b: Vec }
 /** Contour segments as x1 y1 x2 y2 quadruples. `dropped` counts segments the last pass could not store. */
 type Segments = { data: Float32Array; count: number; dropped: number }
 
 export type FieldState = {
   bodies: Body[]
+  /** Where the singularity is on screen, and how near the viewer has fallen to it. */
   core: Vec
+  zoom: number
   pointer: Vec
   presence: number
   pointerInside: boolean
@@ -43,16 +64,25 @@ export type FieldState = {
   selected: number
   open: number
   openVelocity: number
-  flow: number
-  spin: number
   levels: number
-  spacing: number
-  interference: Interference | null
+  probeMass: number
+  /** What the ground was last sampled from, and a count of the samplings: the painter redraws the relief only when it moves. */
+  sampled: string
+  version: number
+  /** The probe the ground was last pressed by, and the cells that pressing changed: [column, row, column, row], or null for all. */
+  probed: string
+  dirty: number[] | null
+  /** The potential of everything but the probe on the CELL grid, so a moving probe re-samples only round itself. */
+  base: Float32Array
   ripples: Ripple[]
-  beads: Bead[]
-  potential: Float32Array
+  grains: Grain[]
+  /** Depth of the ground on the CELL grid: 0 is the plain at infinity, 1 the shore. Above 1 is under the level floor. */
+  depth: Float32Array
   major: Segments
   minor: Segments
+  shore: Segments
+  /** For each module, the level between two contours through its name's anchor, as a point every px of arc. */
+  names: Float32Array[]
 }
 
 export type FieldInputs = {
@@ -78,6 +108,7 @@ export function createField(): FieldState {
   return {
     bodies: BODY_HOMES.map((home) => ({ home, x: home.x, y: home.y, vx: 0, vy: 0, charge: 0, mass: 0 })),
     core: { ...CORE },
+    zoom: 1,
     pointer: { ...CORE },
     presence: 0,
     pointerInside: false,
@@ -87,19 +118,25 @@ export function createField(): FieldState {
     selected: -1,
     open: 0,
     openVelocity: 0,
-    flow: 0,
-    spin: 0,
     levels: 0,
-    spacing: 14,
-    interference: null,
+    probeMass: 0,
+    sampled: '',
+    version: 0,
+    probed: '',
+    dirty: null,
+    base: new Float32Array(COLS * ROWS),
     ripples: [],
-    beads: Array.from({ length: BEAD_COUNT }, () => {
+    grains: Array.from({ length: GRAIN_COUNT }, () => {
       const angle = random() * Math.PI * 2
-      return { x: Math.cos(angle), y: Math.sin(angle), tailX: 0, tailY: 0, ring: 0, fraction: random(), seated: false }
+      const reach = HORIZON + 24 + (RESPAWN - HORIZON - 24) * random()
+      const seed = { x: CORE.x + Math.cos(angle) * reach, y: CORE.y + Math.sin(angle) * reach, angle }
+      return { ...seed, seed, trail: new Float32Array(TRAIL * 2) }
     }),
-    potential: new Float32Array(COLS * ROWS),
+    depth: new Float32Array(COLS * ROWS),
     major: { data: new Float32Array(SEGMENT_CAPACITY * 4), count: 0, dropped: 0 },
     minor: { data: new Float32Array(SEGMENT_CAPACITY * 4), count: 0, dropped: 0 },
+    shore: { data: new Float32Array(SEGMENT_CAPACITY), count: 0, dropped: 0 },
+    names: NAME_ANCHORS.map(() => new Float32Array((NAME_REACH * 2 + 1) * 2)),
   }
 }
 
@@ -107,12 +144,17 @@ export function emitRipple(state: FieldState, gain: number) {
   state.ripples.push({ age: 0, gain })
 }
 
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
-const smooth = (value: number) => value * value * (3 - 2 * value)
+export const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
+export const smooth = (value: number) => value * value * (3 - 2 * value)
 
-/** Radius of the cleared workspace disc, including the spring overshoot of the condensation. */
-export function rimRadius(state: FieldState) {
-  return RIM * Math.max(0, state.open)
+/** Radius of the level floor on screen: the shore at rest, the floor the tool stands on once fallen in. */
+export function shoreRadius(state: FieldState) {
+  return HORIZON * state.zoom
+}
+
+/** A point of the ground on screen. The ground itself never moves when the viewer falls; the camera does. */
+export function toScreen(state: FieldState, x: number, y: number): Vec {
+  return { x: state.core.x + (x - CORE.x) * state.zoom, y: state.core.y + (y - CORE.y) * state.zoom }
 }
 
 function loadMasses(state: FieldState, inputs: FieldInputs, time: number) {
@@ -121,27 +163,33 @@ function loadMasses(state: FieldState, inputs: FieldInputs, time: number) {
   state.bodies.forEach((body, index) => {
     body.mass = BODY_MASS[index] * inputs.warp * throb * (1 + .9 * body.charge) * settle
   })
-  return PROBE_MASS * inputs.warp * state.presence * settle
+  // No module digs below DEEPEST, whatever its charge or the stress on it: the singularity stays the deepest place.
+  for (const body of state.bodies) body.mass = Math.max(0, body.mass - Math.max(0, HORIZON / equivalentRadius(state, body.x, body.y) - DEEPEST) / HORIZON * BODY_SOFTENING)
+  state.probeMass = PROBE_MASS * inputs.warp * state.presence * settle
 }
 
 /**
- * Equivalent radius U = 1 / Φ: the distance at which the bare singularity alone would produce
- * the same potential. With every other mass at zero U is the plain distance to the core, so
- * integer steps of U are concentric circles; added mass can only pull those circles inward.
+ * Equivalent radius U = 1 / Φ at a point of the ground: the distance at which the bare singularity
+ * alone would produce the same potential. With every other mass at zero U is the plain distance to the
+ * core, so every level of the ground is a circle; added mass can only pull those circles inward.
  */
-function equivalentRadius(state: FieldState, probeMass: number, x: number, y: number) {
-  let phi = 1 / Math.max(1, Math.hypot(x - state.core.x, y - state.core.y))
+export function equivalentRadius(state: FieldState, x: number, y: number) {
+  let phi = 1 / Math.max(1, Math.hypot(x - CORE.x, y - CORE.y))
   for (const body of state.bodies) {
     if (body.mass) phi += body.mass / Math.sqrt((x - body.x) ** 2 + (y - body.y) ** 2 + BODY_SOFTENING ** 2)
   }
-  if (probeMass) phi += probeMass / Math.sqrt((x - state.pointer.x) ** 2 + (y - state.pointer.y) ** 2 + PROBE_SOFTENING ** 2)
-  return 1 / phi
+  return 1 / (phi + pressed(state, x, y))
+}
+
+/** Depth of the ground under a point on screen: the potential scaled so that the shore is 1 and the plain at infinity 0. */
+export function depthAt(state: FieldState, x: number, y: number) {
+  return HORIZON / Math.max(HORIZON, equivalentRadius(state, CORE.x + (x - state.core.x) / state.zoom, CORE.y + (y - state.core.y) / state.zoom))
 }
 
 const gradient = { u: 0, x: 0, y: 0 }
-function equivalentGradient(state: FieldState, probeMass: number, x: number, y: number) {
-  const dx = x - state.core.x
-  const dy = y - state.core.y
+function equivalentGradient(state: FieldState, x: number, y: number) {
+  const dx = x - CORE.x
+  const dy = y - CORE.y
   const distance = Math.max(1, Math.hypot(dx, dy))
   let phi = 1 / distance
   let gx = -dx / distance ** 3
@@ -154,28 +202,46 @@ function equivalentGradient(state: FieldState, probeMass: number, x: number, y: 
     gy -= mass * (y - sy) / (square * root)
   }
   for (const body of state.bodies) if (body.mass) add(body.mass, body.x, body.y, BODY_SOFTENING)
-  if (probeMass) add(probeMass, state.pointer.x, state.pointer.y, PROBE_SOFTENING)
+  const reach = 1 - ((x - state.pointer.x) ** 2 + (y - state.pointer.y) ** 2) / PROBE_REACH ** 2
+  if (state.probeMass && reach > 0) {
+    phi += state.probeMass / PROBE_SOFTENING * reach * reach
+    gx -= 4 * state.probeMass / PROBE_SOFTENING * reach * (x - state.pointer.x) / PROBE_REACH ** 2
+    gy -= 4 * state.probeMass / PROBE_SOFTENING * reach * (y - state.pointer.y) / PROBE_REACH ** 2
+  }
   gradient.u = 1 / phi
   gradient.x = -gx / (phi * phi)
   gradient.y = -gy / (phi * phi)
   return gradient
 }
 
-function samplePotential(state: FieldState, probeMass: number) {
-  const { potential, core, ripples } = state
-  for (let row = 0, index = 0; row < ROWS; row++) {
-    const y = row * CELL
-    for (let column = 0; column < COLS; column++, index++) {
-      const x = column * CELL
-      let u = equivalentRadius(state, probeMass, x, y)
+/** The probe's own potential at a point: a smooth dent PROBE_SOFTENING deep in the bare singularity's measure, nothing past PROBE_REACH. */
+function pressed(state: FieldState, x: number, y: number) {
+  const reach = 1 - ((x - state.pointer.x) ** 2 + (y - state.pointer.y) ** 2) / PROBE_REACH ** 2
+  return reach > 0 ? state.probeMass / PROBE_SOFTENING * reach * reach : 0
+}
+
+function sampleDepth(state: FieldState, [first, top, last, bottom]: number[]) {
+  const { depth, base, ripples, core, zoom } = state
+  const whole = !first && !top && last === COLS - 1 && bottom === ROWS - 1
+  for (let row = top; row <= bottom; row++) {
+    const y = CORE.y + (row * CELL - core.y) / zoom
+    for (let column = first, index = row * COLS + first; column <= last; column++, index++) {
+      const x = CORE.x + (column * CELL - core.x) / zoom
+      if (whole) {
+        const probe = state.probeMass
+        state.probeMass = 0
+        base[index] = 1 / equivalentRadius(state, x, y)
+        state.probeMass = probe
+      }
+      let u = 1 / (base[index] + pressed(state, x, y))
       if (ripples.length) {
-        const distance = Math.hypot(x - core.x, y - core.y)
+        const distance = Math.hypot(x - CORE.x, y - CORE.y)
         for (const ripple of ripples) {
           const offset = distance - ripple.age * RIPPLE_SPEED
           u += ripple.gain * (1 - ripple.age / RIPPLE_LIFE) * Math.sin(offset * (Math.PI * 2 / RIPPLE_WAVELENGTH)) * Math.exp(-((offset / RIPPLE_WIDTH) ** 2))
         }
       }
-      potential[index] = u
+      depth[index] = HORIZON / u
     }
   }
 }
@@ -193,29 +259,38 @@ function push(segments: Segments, x1: number, y1: number, x2: number, y2: number
   segments.data[offset + 3] = y2
 }
 
-/** Marching squares over U for the levels HORIZON + (j + flow) · spacing that lie outside `inner`. */
-function contour(state: FieldState, inner: number) {
-  const { potential, spacing, flow, major, minor } = state
-  major.count = 0
-  minor.count = 0
-  major.dropped = 0
-  minor.dropped = 0
+/** Spacing of the contour levels in depth: `levels` steps from the shore out to the edge of the field. */
+export function interval(state: FieldState) {
+  return (1 - HORIZON / FIELD_EXTENT) / state.levels
+}
+
+/**
+ * Marching squares over the depth for the levels 1 − k · interval, k = 0 … levels. Level 0 is the
+ * shore and every fifth is an index contour; an intermediate one stops where, round the bare
+ * singularity, it would come nearer than MIN_GAP to the next, so a cliff shows its index contours and no black band.
+ */
+function contour(state: FieldState) {
+  const { depth, major, minor, shore } = state
+  const step = interval(state)
+  // Round a bare singularity the gap between levels near depth d is step · shore / d²: below this depth it is under MIN_GAP.
+  const steepest = Math.sqrt(step * shoreRadius(state) / MIN_GAP)
+  major.count = minor.count = shore.count = major.dropped = minor.dropped = shore.dropped = 0
   for (let row = 0; row < ROWS - 1; row++) {
     const top = row * CELL
     for (let column = 0; column < COLS - 1; column++) {
       const index = row * COLS + column
-      const a = potential[index]
-      const b = potential[index + 1]
-      const c = potential[index + COLS + 1]
-      const d = potential[index + COLS]
-      const low = Math.max(inner, Math.min(a, b, c, d))
-      const high = Math.max(a, b, c, d)
-      const first = Math.ceil((low - HORIZON) / spacing - flow)
-      const last = Math.floor((high - HORIZON) / spacing - flow)
+      const a = depth[index]
+      const b = depth[index + 1]
+      const c = depth[index + COLS + 1]
+      const d = depth[index + COLS]
+      const first = Math.max(0, Math.ceil((1 - Math.max(a, b, c, d)) / step - 1e-4))
+      const last = Math.min(state.levels, Math.floor((1 - Math.min(a, b, c, d)) / step))
       if (last < first || last - first >= MAX_LEVELS_PER_CELL) continue
       const left = column * CELL
       for (let ring = first; ring <= last; ring++) {
-        const level = HORIZON + (ring + flow) * spacing
+        const target = ring ? ring % 5 ? minor : major : shore
+        const level = 1 - Math.max(ring * step, 1e-4)
+        if (target === minor && level > steepest) continue
         const mask = (a > level ? 8 : 0) | (b > level ? 4 : 0) | (c > level ? 2 : 0) | (d > level ? 1 : 0)
         if (mask === 0 || mask === 15) continue
         const topX = left + CELL * (level - a) / (b - a)
@@ -224,7 +299,6 @@ function contour(state: FieldState, inner: number) {
         const rightY = top + CELL * (level - b) / (c - b)
         const right = left + CELL
         const bottom = top + CELL
-        const target = ((ring % 5) + 5) % 5 === 0 ? major : minor
         switch (mask) {
           case 1: case 14: push(target, left, leftY, bottomX, bottom); break
           case 2: case 13: push(target, bottomX, bottom, right, rightY); break
@@ -249,46 +323,89 @@ function contour(state: FieldState, inner: number) {
   }
 }
 
-function assignRings(state: FieldState) {
-  const rings = Math.ceil(FIELD_EXTENT / state.spacing)
-  for (const bead of state.beads) {
-    bead.ring = Math.floor(bead.fraction * rings) - Math.floor(state.flow)
-    if (bead.seated) continue
-    bead.seated = true
-    const level = HORIZON + (bead.ring + state.flow) * state.spacing
-    bead.x = state.core.x + bead.x * level
-    bead.y = state.core.y + bead.y * level
-    bead.tailX = bead.x
-    bead.tailY = bead.y
+/**
+ * A name's line: the level halfway between the two contours on either side of its anchor, traced NAME_REACH
+ * px of arc each way, reading left to right. A contour never crosses it, so a name set on it is never threaded
+ * by a line; as the ground deepens or flattens, the name bends with it.
+ */
+function traceName(state: FieldState, anchor: Vec, line: Float32Array) {
+  const step = interval(state)
+  // Depth and its gradient on the ground at rest: names are only drawn before the viewer falls.
+  const at = (x: number, y: number) => {
+    const field = equivalentGradient(state, x, y)
+    const scale = -HORIZON / (field.u * field.u)
+    return [HORIZON / field.u, field.x * scale, field.y * scale]
+  }
+  // Never on the floor, nor on the shore's own band: a name is at least a tenth of the well's depth up its wall.
+  const level = 1 - (Math.max(Math.floor((1 - at(anchor.x, anchor.y)[0]) / step), Math.ceil(.1 / step - .5)) + .5) * step
+  const settle = (x: number, y: number) => {
+    for (let pass = 0; pass < 3; pass++) {
+      const [depth, gx, gy] = at(x, y)
+      const pull = (level - depth) / (gx * gx + gy * gy || 1)
+      x += gx * pull
+      y += gy * pull
+    }
+    return [x, y]
+  }
+  const [x0, y0] = settle(anchor.x, anchor.y)
+  for (const way of [1, -1]) {
+    let [x, y] = [x0, y0]
+    let [tx, ty] = [way, -.6 * way]
+    for (let point = 0; point <= NAME_REACH; point++) {
+      const offset = (NAME_REACH + way * point) * 2
+      line[offset] = x
+      line[offset + 1] = y
+      const [, gx, gy] = at(x, y)
+      const length = Math.hypot(gx, gy) || 1
+      // Along the level, the way the line was already going: the first step reads left to right.
+      const turn = -gy * tx + gx * ty < 0 ? -1 : 1;
+      [tx, ty] = [-gy / length * turn, gx / length * turn];
+      [x, y] = settle(x + tx, y + ty)
+    }
   }
 }
 
-function stepBeads(state: FieldState, probeMass: number, inner: number, orbit: number, seconds: number) {
-  const rings = Math.ceil(FIELD_EXTENT / state.spacing)
-  for (const bead of state.beads) {
-    let level = HORIZON + (bead.ring + state.flow) * state.spacing
-    if (level < Math.max(HORIZON, inner) + 2) {
-      bead.ring += rings
-      level += rings * state.spacing
-      const angle = Math.atan2(bead.y - state.core.y, bead.x - state.core.x)
-      bead.x = state.core.x + Math.cos(angle) * level
-      bead.y = state.core.y + Math.sin(angle) * level
-      bead.tailX = bead.x
-      bead.tailY = bead.y
+/** The pitch of a grain's spiral: how far its path turns from the level toward the fall line. */
+const PITCH = .3
+const TRAIL = 13
+/** Seconds of travel between the points of a trail: a still frame is an exposure of about half a second. */
+const EXPOSURE = .1
+
+/** Velocity of a free grain at a point: round the level at PITCH toward the fall line, faster the deeper. */
+function flow(state: FieldState, x: number, y: number, drift: number) {
+  const field = equivalentGradient(state, x, y)
+  const speed = drift * (24 + 110 * HORIZON / field.u) / (Math.hypot(field.x, field.y) || 1)
+  return [(-field.y * Math.cos(PITCH) - field.x * Math.sin(PITCH)) * speed, (field.x * Math.cos(PITCH) - field.y * Math.sin(PITCH)) * speed, field.u]
+}
+
+/**
+ * Grains roll round the wells and spiral down into them, faster the deeper they are: coins in a
+ * funnel. One that reaches the shore, or the floor of a module's well, is swallowed and set down
+ * again at the edge of the field.
+ * Each carries the path it came along, traced back through the field, so a still frame shows how
+ * far it travels. Orbit Drift is their speed; at 0 every grain is at rest and has no trail.
+ */
+function stepGrains(state: FieldState, drift: number, seconds: number) {
+  for (const grain of state.grains) {
+    const here = flow(state, grain.x, grain.y, drift)
+    let [vx, vy] = here
+    // A grain that would climb has reached the floor of a well: the well swallows it.
+    if (seconds && (here[2] < HORIZON + 2 || flow(state, grain.x + vx * seconds, grain.y + vy * seconds, drift)[2] > here[2])) {
+      grain.angle += 2.4
+      grain.x = CORE.x + Math.cos(grain.angle) * RESPAWN
+      grain.y = CORE.y + Math.sin(grain.angle) * RESPAWN;
+      [vx, vy] = flow(state, grain.x, grain.y, drift)
     }
-    let field = equivalentGradient(state, probeMass, bead.x, bead.y)
-    let slope = Math.hypot(field.x, field.y) || 1
-    const speed = orbit * Math.sqrt(140 / Math.max(40, field.u)) * seconds
-    bead.tailX = bead.x
-    bead.tailY = bead.y
-    bead.x -= field.y / slope * speed
-    bead.y += field.x / slope * speed
-    // One Newton step back onto the bead's own equipotential; the clamp lets it glide when the field is edited.
-    field = equivalentGradient(state, probeMass, bead.x, bead.y)
-    slope = Math.hypot(field.x, field.y) || 1
-    const correction = Math.max(-12, Math.min(12, (field.u - level) / slope))
-    bead.x -= field.x / slope * correction
-    bead.y -= field.y / slope * correction
+    grain.x += vx * seconds
+    grain.y += vy * seconds
+    let { x, y } = grain
+    for (let point = 0; point < TRAIL * 2; point += 2) {
+      grain.trail[point] = x
+      grain.trail[point + 1] = y;
+      [vx, vy] = flow(state, x, y, drift)
+      x -= vx * EXPOSURE
+      y -= vy * EXPOSURE
+    }
   }
 }
 
@@ -301,7 +418,14 @@ function stepBodies(state: FieldState, inputs: FieldInputs, seconds: number) {
   })
   bodies.forEach((body, index) => {
     const dragged = index === state.drag
-    const target = dragged ? state.dragTarget : index === state.selected ? state.core : body.home
+    let target = dragged ? state.dragTarget : index === state.selected ? CORE : body.home
+    const reach = Math.hypot(target.x - CORE.x, target.y - CORE.y)
+    if (dragged && reach < WALL) {
+      // Dragged at the funnel, a crater stops on its wall, on the line from the singularity to the finger.
+      const [dx, dy] = reach ? [target.x - CORE.x, target.y - CORE.y] : [body.x - CORE.x, body.y - CORE.y]
+      const out = WALL / Math.hypot(dx, dy)
+      target = { x: CORE.x + dx * out, y: CORE.y + dy * out }
+    }
     const stiffness = dragged ? 320 : 118
     const damping = dragged ? 27 : 13.5
     let ax = stiffness * (target.x - body.x) - damping * body.vx
@@ -312,7 +436,7 @@ function stepBodies(state: FieldState, inputs: FieldInputs, seconds: number) {
         const dx = body.x - other.x
         const dy = body.y - other.y
         const distance = Math.hypot(dx, dy) || 1
-        const range = 130 + 150 * other.charge
+        const range = 90 + 90 * other.charge
         if (distance >= range) return
         const force = 9600 * inputs.warp * other.charge * (1 - distance / range) ** 2
         ax += dx / distance * force
@@ -326,160 +450,114 @@ function stepBodies(state: FieldState, inputs: FieldInputs, seconds: number) {
   })
 }
 
-function placeCore(state: FieldState) {
+/** The camera falls with the opening: toward the singularity, which comes to rest at WORKSPACE with its shore at RIM. */
+function placeCamera(state: FieldState) {
   const travel = smooth(clamp01(state.open))
   state.core.x = CORE.x + (WORKSPACE.x - CORE.x) * travel
   state.core.y = CORE.y + (WORKSPACE.y - CORE.y) * travel
+  state.zoom = 1 + (RIM / HORIZON - 1) * travel
 }
 
 function select(state: FieldState, inputs: FieldInputs, animate: boolean) {
   if (inputs.selected === state.selected) return
-  const opening = inputs.selected >= 0
-  if (opening && state.selected < 0 && animate) {
-    const source = state.bodies[inputs.selected]
-    state.interference = { age: 0, a: { x: source.x, y: source.y }, b: { ...state.core } }
-  }
-  if (!opening && animate) {
+  if (inputs.selected < 0 && animate) {
+    // Climbing out: every body comes back up out of the floor and springs home.
     for (const body of state.bodies) {
-      body.x = state.core.x
-      body.y = state.core.y
+      body.x = CORE.x
+      body.y = CORE.y
       body.vx = 0
       body.vy = 0
     }
-    assignRings(state)
   }
   state.selected = inputs.selected
 }
 
-function relayout(state: FieldState, inputs: FieldInputs) {
-  if (inputs.levels === state.levels) return
-  state.levels = inputs.levels
-  state.spacing = (FIELD_EXTENT - HORIZON) / inputs.levels
-  assignRings(state)
+/**
+ * Samples and contours the ground again only when something that shapes it has moved by a hundredth
+ * of a pixel: an idle plain with grains rolling over it costs the grains alone.
+ */
+function resample(state: FieldState, always: boolean) {
+  // A body with no mass shapes nothing but its name, and names are only set before the viewer falls.
+  const shape = [state.open * 1e3, state.levels, ...state.ripples.map((ripple) => ripple.age), ...state.bodies.flatMap((body) => body.mass || state.open < .2 ? [body.x, body.y, body.mass * 1e4] : [0])]
+    .map((value) => value.toFixed(2)).join()
+  const probe = [state.probeMass * 1e4, state.pointer.x, state.pointer.y].map((value) => value.toFixed(2)).join()
+  if (!always && shape === state.sampled && (probe === state.probed || !state.probeMass && !+state.probed.split(',')[0])) {
+    state.probed = probe
+    return
+  }
+  // Only the probe moved: the ground changes inside its reach, where it was and where it is, and nowhere else.
+  const [mass, x0, y0] = state.probed.split(',').map(Number)
+  const near = state.zoom * PROBE_REACH + CELL
+  const [x1, y1] = [state.pointer.x, state.pointer.y]
+  state.dirty = always || shape !== state.sampled ? null : [
+    Math.max(0, Math.floor((Math.min(mass ? x0 : x1, x1) - near) / CELL)), Math.max(0, Math.floor((Math.min(mass ? y0 : y1, y1) - near) / CELL)),
+    Math.min(COLS - 1, Math.ceil((Math.max(mass ? x0 : x1, x1) + near) / CELL)), Math.min(ROWS - 1, Math.ceil((Math.max(mass ? y0 : y1, y1) + near) / CELL)),
+  ]
+  state.sampled = shape
+  state.probed = probe
+  state.version++
+  sampleDepth(state, state.dirty ?? [0, 0, COLS - 1, ROWS - 1])
+  contour(state)
+  if (state.selected < 0 && state.open < .2) NAME_ANCHORS.forEach((anchor, index) => traceName(state, { x: anchor.x + state.bodies[index].x - BODY_HOMES[index].x, y: anchor.y + state.bodies[index].y - BODY_HOMES[index].y }, state.names[index]))
 }
 
 export function stepField(state: FieldState, inputs: FieldInputs, time: number, delta: number) {
   const seconds = delta / 1000
-  relayout(state, inputs)
+  state.levels = inputs.levels
   select(state, inputs, true)
 
   const target = state.selected >= 0 ? 1 : 0
-  state.openVelocity += (66 * (target - state.open) - 11.5 * state.openVelocity) * seconds
+  state.openVelocity += (34 * (target - state.open) - 9.5 * state.openVelocity) * seconds
   state.open += state.openVelocity * seconds
-  placeCore(state)
+  // Landed, or out: the last thousandth of the spring is not drawn, so the ground is not sampled again for it.
+  if (Math.abs(target - state.open) < 1e-3 && Math.abs(state.openVelocity) < .01) [state.open, state.openVelocity] = [target, 0]
+  placeCamera(state)
 
   const present = state.pointerInside && state.selected < 0 && state.hover < 0 && state.drag < 0 ? 1 : 0
   state.presence += (present - state.presence) * (1 - Math.exp(-seconds / .14))
   stepBodies(state, inputs, seconds)
 
-  const pace = inputs.drift * (inputs.stress ? 2.3 : 1)
-  state.flow -= pace * 1.25 * seconds
-  state.spin += pace * 2.6 * seconds
-  if (state.interference && (state.interference.age += seconds) > WAVE_LIFE) state.interference = null
   for (const ripple of state.ripples) ripple.age += seconds
   state.ripples = state.ripples.filter((ripple) => ripple.age < RIPPLE_LIFE)
 
-  const probeMass = loadMasses(state, inputs, time)
-  const inner = rimRadius(state)
-  stepBeads(state, probeMass, inner, pace * 90, seconds)
-  samplePotential(state, probeMass)
-  contour(state, inner)
+  loadMasses(state, inputs, time)
+  stepGrains(state, inputs.drift * (inputs.stress ? 2.3 : 1), seconds)
+  resample(state, false)
 }
 
-/** Settled state for a still frame: no springs in flight, no transient waves. */
+/** Settled state for a still frame: no springs in flight, no transient waves, every grain where its seed put it. */
 export function settleField(state: FieldState, inputs: FieldInputs, time: number) {
-  relayout(state, inputs)
+  state.levels = inputs.levels
   select(state, inputs, false)
   state.open = state.selected >= 0 ? 1 : 0
   state.openVelocity = 0
   state.presence = 0
-  state.interference = null
   state.ripples = []
-  placeCore(state)
+  placeCamera(state)
   state.bodies.forEach((body, index) => {
-    const target = index === state.selected ? state.core : body.home
+    const target = index === state.selected ? CORE : body.home
     body.x = target.x
     body.y = target.y
     body.vx = 0
     body.vy = 0
     body.charge = state.selected < 0 && index === state.hover ? 1 : 0
   })
-  const probeMass = loadMasses(state, inputs, time)
-  const inner = rimRadius(state)
-  for (let pass = 0; pass < 8; pass++) stepBeads(state, probeMass, inner, 0, 0)
-  samplePotential(state, probeMass)
-  contour(state, inner)
+  loadMasses(state, inputs, time)
+  for (const grain of state.grains) Object.assign(grain, grain.seed)
+  stepGrains(state, inputs.drift, 0)
+  resample(state, true)
 }
 
-type Reading = { potential: number; radius: number; bearing: number }
-
-const bearing = (dx: number, dy: number) => (Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360
-
-export function probeReading(state: FieldState): Reading {
-  const { pointer, core } = state
-  const probeMass = PROBE_MASS * state.presence
-  return {
-    potential: 100 / equivalentRadius(state, probeMass, pointer.x, pointer.y),
-    radius: Math.hypot(pointer.x - core.x, pointer.y - core.y),
-    bearing: bearing(pointer.x - core.x, pointer.y - core.y),
-  }
-}
-
-/** Field strength at a body from every other mass, and the body's bearing around the singularity. */
-export function bodyReading(state: FieldState, index: number): Reading {
-  const body = state.bodies[index]
-  const dx = body.x - state.core.x
-  const dy = body.y - state.core.y
-  const distance = Math.max(1, Math.hypot(dx, dy))
-  let gx = -dx / distance ** 3
-  let gy = -dy / distance ** 3
-  state.bodies.forEach((other, otherIndex) => {
-    if (otherIndex === index || !other.mass) return
-    const square = (body.x - other.x) ** 2 + (body.y - other.y) ** 2 + BODY_SOFTENING ** 2
-    gx -= other.mass * (body.x - other.x) / square ** 1.5
-    gy -= other.mass * (body.y - other.y) / square ** 1.5
-  })
-  return { potential: 2600 * Math.hypot(gx, gy), radius: distance, bearing: bearing(dx, dy) }
+/** The potential under the probe, in hundredths of the bare singularity's at unit distance. */
+export function probeReading(state: FieldState) {
+  return 100 / equivalentRadius(state, state.pointer.x, state.pointer.y)
 }
 
 /** Contour segments the latest frame had to drop because a buffer was full. Zero in a healthy field. */
 export function droppedSegments(state: FieldState) {
-  return state.major.dropped + state.minor.dropped
+  return state.major.dropped + state.minor.dropped + state.shore.dropped
 }
 
 export function totalMass(state: FieldState) {
   return state.bodies.reduce((sum, body) => sum + body.mass, 0)
-}
-
-export const WAVE_FRONTS = 5
-const WAVE_SPEED = 470
-const WAVE_STAGGER = .075
-
-export function waveRadius(age: number, front: number) {
-  return Math.max(0, (age - front * WAVE_STAGGER) * WAVE_SPEED)
-}
-
-export function waveStrength(age: number) {
-  return Math.max(0, 1 - age / WAVE_LIFE)
-}
-
-/** Intersections of two circles: the points where two wave fronts reinforce. */
-export function crossings(a: Vec, radiusA: number, b: Vec, radiusB: number): [Vec, Vec] | null {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const separation = Math.hypot(dx, dy)
-  if (!separation || separation > radiusA + radiusB || separation < Math.abs(radiusA - radiusB)) return null
-  const along = (radiusA ** 2 - radiusB ** 2 + separation ** 2) / (2 * separation)
-  const height = Math.sqrt(Math.max(0, radiusA ** 2 - along ** 2))
-  const baseX = a.x + dx * along / separation
-  const baseY = a.y + dy * along / separation
-  return [
-    { x: baseX - dy * height / separation, y: baseY + dx * height / separation },
-    { x: baseX + dy * height / separation, y: baseY - dx * height / separation },
-  ]
-}
-
-export function polar(center: Vec, degrees: number, radius: number): Vec {
-  const angle = degrees * Math.PI / 180
-  return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius }
 }

@@ -39,7 +39,7 @@ Eight home screens under `grayscale(1) blur(12px)`, measured from the running ap
 
 | Paradigm | Design lineage | Spatial geometry | Color polarity | Navigation | Explicitly banned |
 | --- | --- | --- | --- | --- | --- |
-| **01&nbsp;FieldOS** | Bret Victor · Territory Studio · potential theory | Equipotential contours, four bodies, one singularity | Obsidian green, mint line, no fills | Probe, drag, condense, return along the arc | Rectangular containers · Flat tab bars |
+| **01&nbsp;FieldOS** | Eduard Imhof · Kitiro Tanaka · potential theory | One funnel, four craters down a fall line, contours at one equidistance | Cream plain, violet shadow, a black floor | Probe, drag a crater, fall to the floor, climb out | Rectangular containers · Glow · Labels stuck on the map |
 | **02&nbsp;WetwareOS** | Neri Oxman · Iris van Herpen · Ernst Haeckel | Asymmetric membranes, pleated lattices, tethered vessels | Deep plum, pearl linework, coral and aqua signal | Signal a cell, differentiate, rejoin at the nucleus | 90° corners · Glossy plastic highlights |
 | **03&nbsp;QuantumOS** | Ryoji Ikeda · John Maeda · quantum measurement | Probability cloud, perimeter rulers, registration marks | Absolute black, white, spectral red and cyan | Observe a coordinate, type at the cursor, release | Filled cards · Solid panel borders |
 | **04&nbsp;TelemetryOS** | Teenage Engineering · Dieter Rams · SEM instrumentation | Edge-to-edge hairline grid, ridged scan, tabular traces | Alabaster paper, carbon ink, thermal orange and blue | Select a row or key, inspect, close the bay | Dark Bento · Floating dock |
@@ -88,7 +88,7 @@ A paradigm is one folder and two registry entries. The showcase chrome is not ed
 src/data/paradigms.ts     one ParadigmSpec entry: metadata, grammar, 3 controls, tokens
 src/themes/<id>/
   <model>.ts              pure state: create, step, settle
-  renderer.ts             stateless canvas painter
+  renderer.ts             canvas painter; any cache it keeps is rebuilt from the model
   <Name>OS.tsx            default export, props { interactive: boolean }
   <Tools>.tsx             the four tools, in your geometry
   <id>.css                every selector prefixed, tokens on the root element
@@ -144,7 +144,7 @@ If the new column reads as one of the existing eight, it is not a new paradigm.
 
 | Paradigm | Model | Module | Try |
 | --- | --- | --- | --- |
-| FieldOS | Scalar potential of one singularity, four softened point masses and a pointer probe, contoured by marching squares. Bodies are damped springs with short-range repulsion. Opening a tool sends two wave fronts whose crossings are drawn. | `field/potential.ts` | Set Gravity Warp to 0. Every contour becomes a circle. |
+| FieldOS | Depth is the potential of one singularity, four softened point masses and a pointer probe, sampled on a 2 px grid and only round the probe when it alone moves. The funnel alone is shaded, from one lamp at the upper left; the whole ground is contoured at one equidistance, each line weighted by how it faces the lamp. Each name runs on the level halfway between two contours, so no contour crosses it. Selecting a module drops the camera into the well, and only the index contours stay on its walls. | `field/potential.ts` | Set Gravity Warp to 0. Every contour becomes a circle about the core, and every name follows one. |
 | WetwareOS | Membranes are low-order harmonics around an ellipse. Vessels are cubic curves from hilum to hilum, so they stay on both membranes while cells migrate on under-damped springs. Pulses dilate the vessel wall. A swollen organ sets every row of its contents inside the span of its own membrane at that height. | `wetware/tissue.ts` | Move Synapse Speed. Each change fires a pulse from the nucleus. |
 | QuantumOS | Up to 4,200 seeded samples, each blended between two states. Observation moves a coordinate's samples onto bracket marks. Tools re-form the cloud: a barcode of the last command, the latency trace, a standing wave, one cluster per search node. | `quantum/cloud.ts` | Hover a coordinate. A cyan reticle runs out to the rulers. |
 | TelemetryOS | A relief function of position, depth and pass number. The beam re-acquires the specimen on every pass. The oscilloscope plots the selected depth line and a peak finder tracks its maximum. | `telemetry/signal.ts` | Switch channel. Scan band, trace, peak marker and SEM number follow. |

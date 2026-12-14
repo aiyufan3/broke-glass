@@ -32,7 +32,10 @@ const WINDOW = 5
  * and still fails any colour or geometry change the grid can see. AeroOS was recorded later
  * (2026-12-13) and on macOS only: default, --disable-gpu and --disable-accelerated-2d-canvas runs
  * differ from its baseline by 0, and SwiftShader, a proxy for another rasteriser rather than a
- * Linux run, by at most 4. No Linux image has read it yet; CI is the first.
+ * Linux run, by at most 4. No Linux image has read it yet; CI is the first. FieldOS, redrawn as a
+ * shaded relief the same day, was recorded the same way, and again on 2026-12-14 with its lamp
+ * on the funnel alone: default, --disable-gpu and --disable-accelerated-2d-canvas differ from it
+ * by 0, SwiftShader by at most 5.
  */
 const TOLERANCE = 8
 const update = process.env.UPDATE_BASELINES === '1'

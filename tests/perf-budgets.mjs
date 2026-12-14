@@ -44,3 +44,22 @@ export const focus = {
   medianFrameMs: 20,
   p95FrameMs: 50,
 }
+
+export const throttled = {
+  /** CPU slowdown, on a 390 × 844 phone at dpr 3: the size a phone shows a specimen at. */
+  rate: 4,
+  /**
+   * rAF median while the FieldOS probe moves, ms. Measured locally (2026-12-13): 49.9 at the commit before the shaded
+   * relief, 66.6 with the relief redrawn whole on every such frame, 16.7 with only the probe's cells laid again. The
+   * budget is the earlier commit's number, so FieldOS may not be slower there than the plate it replaced. No Linux run yet.
+   */
+  probeMedianMs: 50,
+  /**
+   * rAF median while the camera falls into a well after a FieldOS module is selected, from the tap until it has
+   * landed, ms. Measured locally (2026-12-14) over the 1400 ms after the tap: 49.9–50.0 at the commit before the shaded
+   * relief, 66.7 with every frame of the fall laid whole and its last stretch at full resolution, 33.3 with the layer
+   * laid at half resolution until the camera rests and the intermediate contours given way as it falls. From the tap
+   * until landed: 33.4 (p95 50.0–66.7). The budget is the earlier commit's number. No Linux run yet.
+   */
+  fallMedianMs: 50,
+}

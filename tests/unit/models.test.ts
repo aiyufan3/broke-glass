@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { BODY_HOMES, RIM, bodyReading, createField, crossings, emitRipple, polar, probeReading, rimRadius, settleField, stepField, totalMass, waveRadius, waveStrength } from '../../src/themes/field/potential'
+import { BODY_HOMES, CORE as FIELD_CORE, HORIZON as SHORE, RIM, WORKSPACE, createField, depthAt, emitRipple, interval, probeReading, settleField, shoreRadius, stepField, totalMass } from '../../src/themes/field/potential'
 import type { FieldInputs } from '../../src/themes/field/potential'
 import { BANDS, COORDINATES, CODE_MODULES, createCloud, encodeBits, kick, settleCloud, stepCloud } from '../../src/themes/quantum/cloud'
 import type { Formation } from '../../src/themes/quantum/cloud'
@@ -32,19 +32,25 @@ const steps = (seconds: number) => Math.round(seconds / FRAME)
 
 describe('FieldOS · potential', () => {
   const rest: FieldInputs = { warp: .58, levels: 30, drift: 0, stress: false, selected: -1 }
+  const segments = (field: ReturnType<typeof createField>) => [field.major, field.minor, field.shore]
 
-  test('a condensed workspace clears every contour inside the rim and parks the selected body on the core', () => {
+  test('falling into a well opens a level floor under the tool: the shore widens to the rim and no contour crosses the floor', () => {
     const field = createField()
     settleField(field, { ...rest, selected: 1 }, 0)
-    expect(rimRadius(field)).toBe(RIM)
-    expect(field.bodies[1]).toMatchObject({ x: field.core.x, y: field.core.y })
+    expect(shoreRadius(field)).toBeCloseTo(RIM, 9)
+    // The selected module has rolled into the singularity; the camera has fallen to the floor and put it at the workspace.
+    expect(field.bodies[1]).toMatchObject(FIELD_CORE)
+    expect(field.core).toEqual(WORKSPACE)
     expect(field.bodies[0]).toMatchObject(BODY_HOMES[0])
     let nearest = Infinity
-    for (const { data, count } of [field.major, field.minor]) {
+    for (const { data, count } of segments(field)) {
       for (let index = 0; index < count * 4; index += 2) nearest = Math.min(nearest, Math.hypot(data[index] - field.core.x, data[index + 1] - field.core.y))
     }
+    expect(field.shore.count).toBeGreaterThan(100)
     expect(field.major.count + field.minor.count).toBeGreaterThan(500)
     expect(nearest).toBeGreaterThan(RIM - .5)
+    // The floor is level: the depth is the shore's, or past it, everywhere inside the rim.
+    for (const angle of [0, 1, 2, 3, 4, 5]) expect(depthAt(field, field.core.x + Math.cos(angle) * (RIM - 2), field.core.y + Math.sin(angle) * (RIM - 2))).toBeGreaterThanOrEqual(1)
   })
 
   test('total mass scales linearly with Gravity Warp and stress only ever adds load', () => {
@@ -58,68 +64,71 @@ describe('FieldOS · potential', () => {
     for (const time of [0, 120, 240, 360, 480]) expect(massAt(.58, true, time)).toBeGreaterThan(massAt(.58, false, time))
   })
 
-  test('two wave fronts cross on both circles, and separated or nested circles never cross', () => {
-    const a = { x: 40, y: 60 }
-    const b = { x: 130, y: 20 }
-    const points = crossings(a, 80, b, 70)
-    expect(points).not.toBeNull()
-    for (const point of points!) {
-      expect(Math.hypot(point.x - a.x, point.y - a.y)).toBeCloseTo(80, 9)
-      expect(Math.hypot(point.x - b.x, point.y - b.y)).toBeCloseTo(70, 9)
+  test('contour levels divide the depth from the edge of the field to the shore, and more levels draw more contour', () => {
+    const ink = (levels: number) => {
+      const field = createField()
+      settleField(field, { ...rest, levels }, 0)
+      expect(interval(field) * levels).toBeCloseTo(1 - SHORE / 560, 12)
+      return field.major.count + field.minor.count
     }
-    expect(crossings(a, 10, b, 10)).toBeNull()
-    expect(crossings(a, 200, { x: 45, y: 60 }, 20)).toBeNull()
-    expect(crossings(a, 50, a, 50)).toBeNull()
+    expect(ink(48)).toBeGreaterThan(ink(8) * 2)
   })
 
-  test('each wave front leaves after its stagger, grows at a constant speed and fades to nothing', () => {
-    expect(waveRadius(0, 2)).toBe(0)
-    const radii = [.2, .4, .6, .8].map((age) => waveRadius(age, 1))
-    radii.slice(1).forEach((radius, index) => expect(radius - radii[index]).toBeCloseTo(radii[1] - radii[0], 9))
-    expect(waveStrength(0)).toBe(1)
-    expect(waveStrength(.5)).toBeLessThan(1)
-    expect(waveStrength(5)).toBe(0)
-    const point = polar({ x: 10, y: 10 }, 90, 30)
-    expect(point.x).toBeCloseTo(10, 9)
-    expect(point.y).toBeCloseTo(40, 9)
-  })
-
-  test('a ripple bends the field while it travels and is gone after its lifetime', () => {
+  test('a ripple bends the ground while it travels and is gone after its lifetime', () => {
     const field = createField()
     settleField(field, rest, 0)
-    const before = Float32Array.from(field.potential)
+    const before = Float32Array.from(field.depth)
     emitRipple(field, 6)
     for (let step = 0; step < 12; step++) stepField(field, rest, step * 1000 * FRAME, 1000 * FRAME)
     expect(field.ripples).toHaveLength(1)
-    expect(field.potential.some((value, index) => Math.abs(value - before[index]) > 1)).toBe(true)
+    expect(field.depth.some((value, index) => Math.abs(value - before[index]) > .01)).toBe(true)
     for (let step = 12; step < steps(1.6); step++) stepField(field, rest, step * 1000 * FRAME, 1000 * FRAME)
     expect(field.ripples).toHaveLength(0)
   })
 
-  test('closing the workspace releases every body from the core and springs it back home', () => {
+  test('climbing out brings every body up out of the floor and springs it back home', () => {
     const field = createField()
     settleField(field, { ...rest, selected: 2 }, 0)
-    const origin = { ...field.core }
     stepField(field, rest, 0, 1)
-    for (const body of field.bodies) expect(Math.hypot(body.x - origin.x, body.y - origin.y)).toBeLessThan(.5)
-    for (let step = 1; step < steps(2.5); step++) stepField(field, rest, step * 1000 * FRAME, 1000 * FRAME)
+    for (const body of field.bodies) expect(Math.hypot(body.x - FIELD_CORE.x, body.y - FIELD_CORE.y)).toBeLessThan(.5)
+    for (let step = 1; step < steps(3); step++) stepField(field, rest, step * 1000 * FRAME, 1000 * FRAME)
     expect(field.open).toBeCloseTo(0, 3)
+    expect(shoreRadius(field)).toBeCloseTo(SHORE, 1)
+    expect(Math.hypot(field.core.x - FIELD_CORE.x, field.core.y - FIELD_CORE.y)).toBeLessThan(.1)
     field.bodies.forEach((body, index) => expect(Math.hypot(body.x - BODY_HOMES[index].x, body.y - BODY_HOMES[index].y)).toBeLessThan(.5))
   })
 
-  test('readings report the probe radius and bearings inside one turn', () => {
+  test('the probe presses its own dent: the potential under it rises with its presence', () => {
     const field = createField()
-    field.pointer = { x: field.core.x + 30, y: field.core.y - 40 }
+    field.pointer = { x: FIELD_CORE.x + 60, y: FIELD_CORE.y + 140 }
+    field.pointerInside = true
     settleField(field, rest, 0)
-    const probe = probeReading(field)
-    expect(probe.radius).toBeCloseTo(50, 9)
-    expect(probe.bearing).toBeCloseTo(Math.atan2(40, 30) * 180 / Math.PI, 9)
-    field.bodies.forEach((_, index) => {
-      const reading = bodyReading(field, index)
-      expect(reading.bearing).toBeGreaterThanOrEqual(0)
-      expect(reading.bearing).toBeLessThan(360)
-      expect(Number.isFinite(reading.potential)).toBe(true)
-    })
+    const bare = probeReading(field)
+    for (let step = 0; step < 30; step++) stepField(field, rest, step * 1000 * FRAME, 1000 * FRAME)
+    expect(field.presence).toBeGreaterThan(.9)
+    expect(probeReading(field)).toBeGreaterThan(bare * 1.2)
+    field.pointerInside = false
+    for (let step = 30; step < 90; step++) stepField(field, rest, step * 1000 * FRAME, 1000 * FRAME)
+    expect(probeReading(field)).toBeCloseTo(bare, 2)
+  })
+
+  test('a still frame puts every grain where its seed put it; Orbit Drift sets how far each has come, and at 0 nothing moves', () => {
+    const settled = (drift: number) => {
+      const field = createField()
+      settleField(field, { ...rest, drift }, 0)
+      return field
+    }
+    const length = (field: ReturnType<typeof createField>) => field.grains.reduce((sum, { trail }) => sum + Math.hypot(trail[0] - trail[trail.length - 2], trail[1] - trail[trail.length - 1]), 0)
+    expect(settled(.28).grains.map(({ x, y }) => [x, y])).toEqual(settled(.28).grains.map(({ x, y }) => [x, y]))
+    expect(length(settled(0))).toBe(0)
+    expect(length(settled(1))).toBeGreaterThan(length(settled(.28)) * 2)
+    const still = settled(0)
+    const before = still.grains.map(({ x, y }) => [x, y])
+    for (let step = 0; step < 60; step++) stepField(still, { ...rest, drift: 0 }, step * 1000 * FRAME, 1000 * FRAME)
+    expect(still.grains.map(({ x, y }) => [x, y])).toEqual(before)
+    const moving = settled(1)
+    stepField(moving, { ...rest, drift: 1 }, 0, 1000 * FRAME)
+    expect(moving.grains.some(({ x, y }, index) => Math.hypot(x - before[index][0], y - before[index][1]) > .1)).toBe(true)
   })
 })
 

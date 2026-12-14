@@ -159,7 +159,7 @@ function discs(page, centres) {
 }
 
 // Counts pixels of one kind on a copy of the canvas, so the live canvas is never read back.
-// 'contour' is mint line ink on the field; 'fringe' is a red or cyan sample that is not white.
+// 'contour' is sepia line ink on the relief, darker and redder than any ground it is drawn on; 'fringe' is a red or cyan sample that is not white.
 function countPixels(page, selector, kind) {
   return page.locator(selector).first().evaluate((canvas, kind) => {
     const copy = new OffscreenCanvas(canvas.width, canvas.height)
@@ -170,7 +170,7 @@ function countPixels(page, selector, kind) {
     for (let i = 0; i < pixels.length; i += 4) {
       const red = pixels[i]
       const green = pixels[i + 1]
-      if (kind === 'contour' ? green > 80 && green > red * 2 : Math.abs(red - green) > 100) count++
+      if (kind === 'contour' ? red - pixels[i + 2] > 36 && red < 205 : Math.abs(red - green) > 100) count++
     }
     return count
   }, kind)
@@ -262,10 +262,31 @@ test('all twenty-four engine controls change what their engine draws', async ({ 
   await expectRedraw(page, '.field-map', () => page.locator('.field-node').first().hover())
   await park(page)
   const contourInk = () => countPixels(page, '.field-map', 'contour')
-  await drag(page, 'Field Line Density', 'min')
+  await drag(page, 'Contour Levels', 'min')
   const sparse = await contourInk()
-  await drag(page, 'Field Line Density', 'max')
+  await drag(page, 'Contour Levels', 'max')
   expect(await contourInk()).toBeGreaterThan(sparse * 2)
+  // A still frame is a short exposure: at full Orbit Drift every grain draws the path it came along, at 0 none has moved.
+  await drag(page, 'Orbit Drift', 'min')
+  await park(page)
+  const still = await frame(page, '.field-map')
+  await drag(page, 'Orbit Drift', 'max')
+  await park(page)
+  const trails = await page.evaluate(async (urls) => {
+    const [before, after] = await Promise.all(urls.map(async (url) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })
+      context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, image.width, image.height).data
+    }))
+    let changed = 0
+    for (let i = 0; i < before.length; i += 4) if (Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1]) + Math.abs(before[i + 2] - after[i + 2]) > 24) changed++
+    return changed / (before.length / 4)
+  }, [still, await frame(page, '.field-map')])
+  console.log(`FieldOS: Orbit Drift 0 to 100 changes ${(trails * 100).toFixed(2)} % of the still frame`)
+  expect(trails).toBeGreaterThan(.001)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await drag(page, 'Orbit Drift', 'min')
   await expect.poll(async () => {
@@ -343,7 +364,8 @@ test('all twenty-four engine controls change what their engine draws', async ({ 
 test('an excited body repels its neighbour and tethered cells follow the tissue engine', async ({ page }) => {
   await page.goto('./#field')
   await page.locator('.field-node').first().hover()
-  await expect.poll(() => page.locator('.field-node').nth(1).evaluate((el) => parseFloat(el.style.translate) || 0)).toBeGreaterThan(2)
+  // The neighbour is pushed away along the line between the two wells, whichever way that points.
+  await expect.poll(() => page.locator('.field-node').nth(1).evaluate((el) => Math.hypot(...`${el.style.translate || '0'} 0`.split(' ').slice(0, 2).map(parseFloat)))).toBeGreaterThan(2)
   await switchTo(page, 1)
   await page.locator('.wet-cell').first().click()
   await expect.poll(() => page.locator('.wet-cell').nth(1).evaluate((el) => parseFloat(el.style.translate) || 0)).toBeGreaterThan(60)
@@ -478,6 +500,95 @@ test('a released orb floats on the waterline with its tool in the clear water, c
   await expect(page.locator('.aero-column[inert]')).toHaveCount(1)
   await page.keyboard.press('Enter')
   await expect(prompt(page)).toBeFocused()
+})
+
+test('every letter of a FieldOS name, wherever the ground sets it, is part of its launcher', async ({ page }) => {
+  // The names are set on the canvas between two contours and bend as the ground does: each glyph is caught as it
+  // is drawn, and the point under its middle must belong to that module's launcher, at both ends of Gravity Warp,
+  // at its default (the frame the gallery, the silhouette and the settled baseline show), and at both ends of
+  // Contour Levels, where a name moves by up to half an interval.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    window.glyphs = []
+    const fill = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+      if (this.canvas.classList.contains('field-map') && /8\.4px/.test(this.font) && text.trim()) {
+        const { e, f } = this.getTransform()
+        window.glyphs.push([text, e / this.canvas.width, f / this.canvas.height])
+      }
+      return fill.call(this, text, x, y)
+    }
+  })
+  await page.goto('./#field')
+  await page.evaluate(() => document.fonts.ready)
+  for (const [label, end] of [['Gravity Warp', 'min'], ['Gravity Warp', 'max'], [null, 'default'], ['Contour Levels', 'min'], ['Contour Levels', 'max']]) {
+    if (label) await drag(page, label, end)
+    else {
+      // Settings persist across a reload: the defaults come back only once they are cleared.
+      await page.evaluate(() => localStorage.clear())
+      await page.reload()
+      await expect(page.getByRole('slider', { name: 'Gravity Warp', exact: true })).toHaveValue('58')
+    }
+    await park(page)
+    await page.locator('.field-map').evaluate((canvas) => canvas.scrollIntoView({ block: 'center' }))
+    const strays = await page.evaluate(() => {
+      const names = [...document.querySelectorAll('.field-node')].map((node) => node.getAttribute('aria-label'))
+      const box = document.querySelector('.field-map').getBoundingClientRect()
+      const letters = names.flatMap((name) => [...name.toUpperCase().replace(' ', '')].map((letter) => [name, letter]))
+      const drawn = window.glyphs.slice(-letters.length)
+      return letters.filter(([name, letter], index) => {
+        const [text, u, v] = drawn[index]
+        const launcher = document.elementFromPoint(box.left + u * box.width, box.top + v * box.height)?.closest('.field-node')
+        return text !== letter || launcher?.getAttribute('aria-label') !== name
+      }).map(([name, letter]) => `${name}: ${letter}`)
+    })
+    expect(strays, `${label ?? 'Gravity Warp'} ${end}`).toEqual([])
+  }
+})
+
+test('on a phone a finger scrubs the FieldOS Media ring round the floor, and the page does not take the drag for a scroll', async ({ browser, baseURL }) => {
+  // On a phone the specimen is drawn at its own size and the page scrolls. The ring is an SVG circle, and Chromium reads
+  // touch-action only on a box: unless the track's box refuses panning, the browser cancels the pointer and scrolls.
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 664 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.goto('./#field')
+    await page.locator('.field-node').nth(3).evaluate((node) => node.click())
+    const track = page.locator('.field-track')
+    await expect(track).toBeVisible()
+    await page.locator('.field-workspace').evaluate((tool) => tool.scrollIntoView({ block: 'center' }))
+    await page.evaluate(() => {
+      window.cancelled = 0
+      document.addEventListener('pointercancel', () => window.cancelled++, true)
+    })
+    const scrolled = await page.evaluate(() => document.scrollingElement.scrollTop)
+    expect(scrolled).toBeGreaterThan(0)
+    // A finger set on the ring at three o'clock and slid round it to five: a sixth of a turn past the quarter.
+    const box = await track.boundingBox()
+    const radius = box.width / 2 * 144 / 150
+    const at = (turn) => ({ x: box.x + box.width / 2 + Math.cos(turn) * radius, y: box.y + box.height / 2 + Math.sin(turn) * radius })
+    const session = await context.newCDPSession(page)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] })
+    for (let step = 1; step <= 11; step++) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(step / 11 * Math.PI / 3)] })
+      await page.waitForTimeout(16)
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const seek = page.getByRole('slider', { name: 'Playback position' })
+    const duration = Number(await seek.getAttribute('max'))
+    await expect.poll(async () => Math.abs(Number(await seek.inputValue()) - (1 / 6 + 1 / 4) * duration)).toBeLessThan(1)
+    expect(await page.evaluate(() => window.cancelled)).toBe(0)
+    expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(scrolled)
+  } finally {
+    await context.close()
+  }
+})
+
+test('the FieldOS Telemetry section names its reading for assistive technology', async ({ page }) => {
+  // The latency is lettered on the section as a spot height is; the drawing is an image named by the reading.
+  await page.goto('./#field')
+  await page.locator('.field-node').nth(1).click()
+  await expect(page.getByRole('img', { name: /^Latency \d+\.\d ms$/ })).toBeVisible()
 })
 
 test('opening a tool moves keyboard focus into it and closing it returns focus to its launcher, in every paradigm', async ({ page }) => {
@@ -728,7 +839,7 @@ test('engine settings survive a reload and corrupt storage falls back to the def
   await drag(page, 'Orbit Drift', 'max')
   await page.reload()
   await expect(slider('Gravity Warp')).toHaveValue('0')
-  await expect(slider('Field Line Density')).toHaveValue('30')
+  await expect(slider('Contour Levels')).toHaveValue('30')
   await expect(slider('Orbit Drift')).toHaveValue('100')
   const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key)
   expect(Object.keys(stored).sort()).toEqual(['params', 'version'])
