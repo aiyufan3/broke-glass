@@ -21,6 +21,9 @@ const RELIEF = 7
  */
 const LAMP_EDGE = 70
 const LETTER = '"Inter Variable", Inter, system-ui, sans-serif'
+/** The faces the names and the sheet's margin are set in. */
+const NAME = `440 8.4px ${LETTER}`
+const MARGIN = `440 7px ${LETTER}`
 /** Half the height of the band a name is set in: the contours are knocked out across it. */
 const BAND = 5.5
 /** Grains are drawn only where they roll on the funnel: inside the circle its index contour at depth .28 makes at rest. */
@@ -88,7 +91,8 @@ function paintRelief(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingCon
         let shade = 0
         if (reach) {
           // A cliff is drawn no steeper than about 63°, so the wall that faces the lamp still catches it.
-          const slope = scale / radius ** 3 / Math.sqrt(1 + (scale / radius ** 3) ** 2 * (gx * gx + gy * gy) / 4)
+          const steep = scale / radius ** 3
+          const slope = steep / Math.sqrt(1 + steep ** 2 * (gx * gx + gy * gy) / 4)
           const dx = slope * gx
           const dy = slope * gy
           // The surface is z = −scale · depth, so its normal leans down the slope: (∂d/∂x, ∂d/∂y, 1). The lamp is (−½, −½, √½).
@@ -251,7 +255,7 @@ export function paintField(ctx: CanvasRenderingContext2D, state: FieldState, vie
 
   // Names, the bands knocked out under them and the floor change only when the ground is sampled again, or the face
   // the names are set in has loaded since.
-  ctx.font = `440 8.4px ${LETTER}`
+  ctx.font = NAME
   const em = ctx.measureText('M').width
   if (cache.lettered[0] !== state.version || cache.lettered[1] !== em) {
     cache.lettered = [state.version, em]
@@ -270,7 +274,7 @@ export function paintField(ctx: CanvasRenderingContext2D, state: FieldState, vie
     })
     if (home) {
       // The sheet's margin under the map: its name and the equidistance the contours are drawn at.
-      ctx.font = `440 7px ${LETTER}`
+      ctx.font = MARGIN
       ctx.letterSpacing = '1.6px'
       const margin = [ctx.measureText('FIELDOS').width, ctx.measureText(view.interval).width]
       ctx.letterSpacing = '0px'
@@ -336,9 +340,9 @@ export function paintField(ctx: CanvasRenderingContext2D, state: FieldState, vie
   if (home) {
     ctx.globalAlpha = home
     ctx.fillStyle = INK
-    ctx.font = `440 8.4px ${LETTER}`
+    ctx.font = NAME
     cache.names.forEach((letters) => set(ctx, letters))
-    ctx.font = `440 7px ${LETTER}`
+    ctx.font = MARGIN
     ctx.letterSpacing = '1.6px'
     ctx.textAlign = 'left'
     ctx.fillText('FIELDOS', 24, 806)

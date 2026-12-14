@@ -16,7 +16,7 @@ export const bundle = {
   totalBytes: 1_400_000,
   /**
    * Largest single JavaScript file in dist/assets, which holds every engine. Measured 367,140 B; 429,438 B with
-   * eight paradigms (2026-12-13), 562 B left; 429,979 B with FieldOS and WetwareOS redrawn (2026-12-14), 21 B left.
+   * eight paradigms (2026-12-13), 562 B left; 429,980 B with FieldOS and WetwareOS redrawn (2026-12-14), 20 B left.
    * A ninth needs a measured raise here, stated in this comment.
    */
   largestScriptBytes: 430_000,

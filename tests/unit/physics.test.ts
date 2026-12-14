@@ -238,7 +238,9 @@ test('in flight the ground is sampled at every other grid point, and landed it i
       expect(field.stride, label).toBe(1)
     }
   }
-})
+  // Six falls and climbs, each landing compared with a still frame: under a second locally, about 9 s on a CI runner
+  // under coverage.
+}, 60_000)
 
 test('in flight the probe never re-samples the ground on its own, not even in the slow tail of a climb-out called off', () => {
   // At the end of a climb-out the fall moves by less than the ground is keyed by, so a moving probe can be the only
@@ -300,9 +302,10 @@ test('in flight the shore is drawn where the floor begins, to within what a coar
       expect(worst, `warp ${warp}, module ${selected}`).toBeLessThan((2 * CELL) ** 2 / (4 * HORIZON) * 1.1)
     }
   }
-})
+  // Six falls, every shore point checked against the ground: under a second locally, about 6 s on a CI runner under coverage.
+}, 60_000)
 
-test('the shore always closes on itself: every end of one of its segments is the end of another, at rest and in flight', () => {
+test('the shore always closes on itself round the floor alone: every end of one of its segments is the end of another, at rest and in flight', () => {
   // The floor is filled from the shore's segments joined end to end: a cell that dropped its piece of the shore would open
   // it. Calm ground, and the wildest there is: full Gravity Warp under stress, a spike's ripples running out through the
   // shore while the probe presses along it. Each falls in and is called off after 25 frames, or lands and climbs out.
@@ -315,6 +318,13 @@ test('the shore always closes on itself: every end of one of its segments is the
   let broken = 0
   let still = 0
   let coarse = 0
+  // A ripple's trough near the singularity is floor too: no false shore is drawn inside the floor, to cut a hole in it.
+  let holes = 0
+  const hollow = (field: ReturnType<typeof createField>) => {
+    const { data, count } = field.shore
+    for (let at = 0; at < count * 4; at += 2) if (Math.hypot(data[at] - field.core.x, data[at + 1] - field.core.y) < shoreRadius(field) * .6) return true
+    return false
+  }
   // [levels, wild, where the probe starts round the shore in degrees, frames before the fall is called off]. At 48 levels
   // the wild ground at 180° opened the shore three times, once in flight, where a cliff cell dropped its piece of it.
   const cases = [[8, false, 0, 90], [48, false, 0, 90], [8, true, 180, 25], [48, true, 180, 25], [48, true, 180, 90]] as const
@@ -331,6 +341,7 @@ test('the shore always closes on itself: every end of one of its segments is the
       if (wild && step % 37 === 0) emitRipple(field, 15)
       stepField(field, { ...inputs, selected: step >= 20 && step < 20 + interrupt ? 1 : -1 }, step * FRAME_MS, FRAME_MS)
       if (odd(field)) broken++
+      if (hollow(field)) holes++
       if (field.stride > 1) coarse++
       else still++
     }
@@ -338,6 +349,7 @@ test('the shore always closes on itself: every end of one of its segments is the
   expect(still).toBeGreaterThan(300)
   expect(coarse).toBeGreaterThan(300)
   expect(broken).toBe(0)
+  expect(holes).toBe(0)
   // 1,100 frames, the wild ones sampled whole at rest: about 2 s locally, longer on a CI runner under coverage.
 }, 60_000)
 

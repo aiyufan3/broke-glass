@@ -76,8 +76,6 @@ export type FieldState = {
   /** The probe the ground was last pressed by, and the cells that pressing changed: [column, row, column, row], or null for all. */
   probed: string
   dirty: number[] | null
-  /** The potential of everything but the probe on the CELL grid, so a moving probe re-samples only round itself. */
-  base: Float32Array
   ripples: Ripple[]
   grains: Grain[]
   /** Depth of the ground on the CELL grid: 0 is the plain at infinity, 1 the shore. Above 1 is under the level floor. */
@@ -131,7 +129,6 @@ export function createField(): FieldState {
     stride: 1,
     probed: '',
     dirty: null,
-    base: new Float32Array(COLS * ROWS),
     ripples: [],
     grains: Array.from({ length: GRAIN_COUNT }, () => {
       const angle = random() * Math.PI * 2
@@ -181,7 +178,11 @@ function loadMasses(state: FieldState, inputs: FieldInputs, time: number) {
  * core, so every level of the ground is a circle; added mass can only pull those circles inward.
  */
 export function equivalentRadius(state: FieldState, x: number, y: number) {
-  return equivalentGradient(state, x, y).u
+  let phi = 1 / Math.max(1, Math.hypot(x - CORE.x, y - CORE.y))
+  for (const body of state.bodies) {
+    if (body.mass) phi += body.mass / Math.sqrt((x - body.x) ** 2 + (y - body.y) ** 2 + BODY_SOFTENING ** 2)
+  }
+  return 1 / (phi + pressed(state, x, y))
 }
 
 /** Depth of the ground under a point on screen: the potential scaled so that the shore is 1 and the plain at infinity 0. */
@@ -223,22 +224,17 @@ function pressed(state: FieldState, x: number, y: number) {
   return reach > 0 ? state.probeMass / PROBE_SOFTENING * reach * reach : 0
 }
 
+/**
+ * Samples the ground in a box of grid points, every `stride`th of them. A probe that moved alone asks only for the box
+ * round where it was and where it is: everything there is summed again, the same way as a whole sampling sums it.
+ */
 function sampleDepth(state: FieldState, [first, top, last, bottom]: number[]) {
-  const { depth, base, ripples, core, zoom } = state
-  // Unless only the probe moved, everything but the probe is sampled again too.
-  const whole = !state.dirty
-  const { stride } = state
+  const { depth, ripples, core, zoom, stride } = state
   for (let row = top; row <= bottom; row += stride) {
     const y = CORE.y + (row * CELL - core.y) / zoom
     for (let column = first, index = row * COLS + first; column <= last; column += stride, index += stride) {
       const x = CORE.x + (column * CELL - core.x) / zoom
-      if (whole) {
-        const probe = state.probeMass
-        state.probeMass = 0
-        base[index] = 1 / equivalentRadius(state, x, y)
-        state.probeMass = probe
-      }
-      let u = 1 / (base[index] + pressed(state, x, y))
+      let u = equivalentRadius(state, x, y)
       if (ripples.length) {
         const distance = Math.hypot(x - CORE.x, y - CORE.y)
         for (const ripple of ripples) {
@@ -246,7 +242,8 @@ function sampleDepth(state: FieldState, [first, top, last, bottom]: number[]) {
           u += ripple.gain * (1 - ripple.age / RIPPLE_LIFE) * Math.sin(offset * (Math.PI * 2 / RIPPLE_WAVELENGTH)) * Math.exp(-((offset / RIPPLE_WIDTH) ** 2))
         }
       }
-      depth[index] = HORIZON / u
+      // A ripple's trough can carry the ground near the singularity past any depth: it is floor, as deep as can be.
+      depth[index] = u > 0 ? HORIZON / u : 1e9
     }
   }
 }
