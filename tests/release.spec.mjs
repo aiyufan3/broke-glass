@@ -1038,6 +1038,14 @@ async function recording(page) {
   }))))
 }
 
+// The page is being read at y only once nothing holds it at the top: a movement's last frames keep the page
+// at 0 until it has settled, so the place is taken and then checked again two frames later.
+const readAt = (page, y) => expect.poll(() => page.evaluate(async (y) => {
+  window.scrollTo(0, y)
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  return scrollY
+}, y)).toBe(y)
+
 const settledOn = async (page, hash) => {
   await expect(page).toHaveURL(hash)
   await expect(page.locator('.plate-ghost')).toHaveCount(0)
@@ -1159,7 +1167,7 @@ test('on the index the number keys open plates, and asking for the shown paradig
   // 6 starts the migration to StrataOS; 5, delivered before any frame of it, keeps SpatialOS. The page is
   // being read below the specimen, and a switch called off leaves it there.
   await page.setViewportSize({ width: 1440, height: 700 })
-  await expect.poll(() => page.evaluate(() => { window.scrollTo(0, 300); return scrollY })).toBe(300)
+  await readAt(page, 300)
   const stop = await recording(page)
   await page.evaluate(() => { for (const key of ['6', '5']) window.dispatchEvent(new KeyboardEvent('keydown', { key })) })
   await page.waitForTimeout(1200)
@@ -1185,7 +1193,7 @@ test('on the index the number keys open plates, and asking for the shown paradig
     document.querySelector('.native-open').click()
   })
   await page.getByRole('button', { name: 'Exit fullscreen' }).click()
-  await expect.poll(() => page.evaluate(() => { window.scrollTo(0, 120); return scrollY })).toBe(120)
+  await readAt(page, 120)
   await page.evaluate(() => { for (const key of ['6', '5']) window.dispatchEvent(new KeyboardEvent('keydown', { key })) })
   await page.waitForTimeout(600)
   expect(await page.evaluate(() => scrollY)).toBe(120)
