@@ -59,7 +59,11 @@ export const throttled = {
    * landed, ms. Measured locally (2026-12-14) over the 1400 ms after the tap: 49.9–50.0 at the commit before the shaded
    * relief, 66.7 with every frame of the fall laid whole and its last stretch at full resolution, 33.3 with the layer
    * laid at half resolution until the camera rests and the intermediate contours given way as it falls. From the tap
-   * until landed: 33.4 (p95 50.0–66.7). The budget is the earlier commit's number. No Linux run yet.
+   * until landed: 33.4 (p95 50.0–66.7). The first CI run (GitHub Linux runner, 2026-12-14) measured 83.4 from the tap
+   * until landed, a slower machine than the local one, so the local number of the earlier commit cannot be its budget
+   * there. Both commits' production bundles side by side, locally, over the 1400 ms after the tap, at equal slowdown:
+   * x4 50.0 before / 33.3 now, x8 100.0 / 83.3, x12 150.0 / 116.7. At x8 the relief measures what CI measured, so the
+   * budget is the earlier commit's number at x8: the fall may not be slower on CI than the plate it replaced.
    */
-  fallMedianMs: 50,
+  fallMedianMs: 100,
 }
