@@ -80,7 +80,7 @@ The lab inside is called Next-Era Y3K. Open it and pick a plate.
 
 <br>
 
-A paradigm is one folder and two registry entries. The showcase chrome is not edited.
+A paradigm is one folder, two registry entries and its rows in this README. The showcase chrome is not edited.
 
 **File contract**
 
@@ -93,6 +93,8 @@ src/themes/<id>/
   <Tools>.tsx             the four tools, in your geometry
   <id>.css                every selector prefixed, tokens on the root element
 src/themes/index.ts       one line in `surfaces`
+README.md                 a row in the specimen sheet (lineage, geometry, polarity, navigation, bans)
+                          and in the engine table; tests/docs.spec.mjs names every other mention
 ```
 
 `surfaces` is typed `Record<ParadigmId, …>`. The build fails until every registered specification has a surface. Index order, the switcher, the fullscreen selector, the phone strip and the number keys follow the registry.
@@ -133,7 +135,7 @@ If the new column reads as one of the existing eight, it is not a new paradigm.
 2. Add at least one invariant of the model to `tests/unit/physics.test.ts`. `tests/unit/registry.test.ts` checks the specification itself. Every `src/themes/*/*.ts` model file must keep 90 % line, statement and function coverage and 75 % branch coverage on its own; an engine without tests fails the gate.
 3. Measure your plate with `npm run silhouettes` and commit `scripts/silhouettes.json`: `tests/unit/silhouette.test.ts` fails any two plates nearer than the floor in its header. Add your canvas to `engines` in `tests/settled.spec.mjs` and record it once with `UPDATE_BASELINES=1 npx playwright test tests/settled.spec.mjs`; every settled frame is then compared with `tests/baselines/settled-samples.json`. Re-record an existing engine only for an intended change to its renderer.
 4. `npm run typecheck && npm run build && npm test`. No errors. No warnings. `npm test` runs the linter, the import boundaries, the unit suite and the browser suite. CI runs the same gates before anything is deployed.
-5. `npm run build && npm run check:bundle`. Every engine ships in the largest script, and at eight paradigms it is within a few dozen bytes of its budget (the comment on `largestScriptBytes` in `tests/perf-budgets.mjs` keeps the measured figure), so a ninth needs a measured raise of that budget, stated in its comment.
+5. `npm run build && npm run check:bundle`. Every engine ships in the largest script, and at eight paradigms the room left under its budget is far less than a paradigm adds (the comment on `largestScriptBytes` in `tests/perf-budgets.mjs` keeps the measured figure), so a ninth needs a measured raise of that budget, stated in its comment.
 
 </details>
 

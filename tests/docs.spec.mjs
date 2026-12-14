@@ -119,6 +119,15 @@ test('every list of paradigms in the README names the registry in order', () => 
   const specimens = [...readme.matchAll(/^\| \*\*(\d+)&nbsp;(\w+)\*\* \|/gm)]
   expect(specimens.map((row) => row[2]), 'specimen sheet rows').toEqual(names)
   expect(specimens.map((row) => Number(row[1])), 'specimen sheet numbering').toEqual(names.map((_, index) => index + 1))
+  // The sheet is the only place a paradigm states its geometry, polarity and navigation, so every
+  // cell is filled; its lineage and bans are the registry's own.
+  const sheet = readme.split('\n').filter((line) => /^\| \*\*\d+&nbsp;\w+\*\* \|/.test(line)).map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+  for (const [index, cells] of sheet.entries()) {
+    const spec = paradigms[paradigmIds[index]]
+    expect(cells.map(Boolean), `specimen sheet row ${spec.name}: six filled cells`).toEqual(Array(6).fill(true))
+    expect(cells[1], `specimen sheet row ${spec.name}: lineage`).toBe(spec.lineage)
+    expect(cells[5], `specimen sheet row ${spec.name}: bans`).toBe(spec.bans.join(' · '))
+  }
   const engines = [...readme.matchAll(/^\| (\w+OS) \| .+ \| `([\w/]+\.ts)` \|/gm)]
   expect(engines.map((row) => row[1]), 'engine table rows').toEqual(names)
   // The engine table and the architecture diagram name each paradigm's model file, which is the

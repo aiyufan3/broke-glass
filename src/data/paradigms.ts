@@ -19,9 +19,6 @@ export type ParadigmSpec = {
   statusBar: 'bone' | 'ink'
   summary: string
   lineage: string
-  geometry: string
-  polarity: string
-  navigation: string
   rules: [string, string, string]
   bans: [string, string] | [string, string, string]
   controls: [EngineControl, EngineControl, EngineControl]
@@ -39,9 +36,6 @@ export const paradigms = {
     statusBar: 'ink',
     summary: 'The potential as a relief map. The core is the one deep well, the modules are craters down a fall line into it. Select one and fall: the tool stands on the floor.',
     lineage: 'Eduard Imhof · Kitiro Tanaka · potential theory',
-    geometry: 'One funnel, four craters down a fall line, contours at one equidistance',
-    polarity: 'Cream plain, violet shadow, a black floor',
-    navigation: 'Probe, drag a crater, fall to the floor, climb out',
     rules: ['Height is the potential', 'One lamp, upper left', 'Names between contours'],
     bans: ['Rectangular containers', 'Glow', 'Labels stuck on the map'],
     controls: [
@@ -60,9 +54,6 @@ export const paradigms = {
     statusBar: 'ink',
     summary: 'A slice of cortex under the black reaction of Golgi. The silver takes one cell whole, the Agent Core, and only touches the rest. A selected cell takes the silver and is drawn alone, magnified, its tool set below as the legend of its figure.',
     lineage: 'Santiago Ramón y Cajal · Camillo Golgi · Wilfrid Rall',
-    geometry: 'Arbors grown by a branching law, one soma per letter, a legend below the figure',
-    polarity: 'Dichromate amber, silver black and its latent brown',
-    navigation: 'Impregnate a cell, work in its legend, give the silver back to the core',
     rules: ['One cell black and whole at a time', 'Diameters by the 3/2 rule of Rall', 'Arrows from dendrite to soma to axon'],
     bans: ['Boxes and cards', 'An ink the silver does not make', 'Glow, gradient or blur'],
     controls: [
@@ -81,9 +72,6 @@ export const paradigms = {
     statusBar: 'bone',
     summary: 'The system exists as a probability cloud until observed. Hover, focus or select a coordinate to collapse its samples into a registration mark, then type at the cursor.',
     lineage: 'Ryoji Ikeda · John Maeda · quantum measurement',
-    geometry: 'Probability cloud, perimeter rulers, registration marks',
-    polarity: 'Absolute black, white, spectral red and cyan',
-    navigation: 'Observe a coordinate, type at the cursor, release',
     rules: ['Pitch-black canvas', 'Particle registration', 'Typographic coordinates'],
     bans: ['Filled cards', 'Solid panel borders'],
     controls: [
@@ -102,9 +90,6 @@ export const paradigms = {
     statusBar: 'ink',
     summary: 'A scanning instrument on paper. The beam re-acquires the specimen on every pass; select a row or press a key to open an inspection bay inside the grid.',
     lineage: 'Teenage Engineering · Dieter Rams · SEM instrumentation',
-    geometry: 'Edge-to-edge hairline grid, ridged scan, tabular traces',
-    polarity: 'Alabaster paper, carbon ink, thermal orange and blue',
-    navigation: 'Select a row or key, inspect, close the bay',
     rules: ['0px radius', '1px hairlines', 'Live tabular readings'],
     bans: ['Dark Bento', 'Floating dock'],
     controls: [
@@ -123,9 +108,6 @@ export const paradigms = {
     statusBar: 'bone',
     summary: 'A concrete corridor holds four apertures of light at staggered depths. Select one and the camera travels through it into the chamber behind.',
     lineage: 'James Turrell · Tadao Ando · Monument Valley',
-    geometry: 'One-point corridor, four recessed apertures, inner chambers',
-    polarity: 'Petrol concrete, aqua light, amber under load',
-    navigation: 'Tilt, enter through an aperture, exit along Z',
     rules: ['Preserved 3D depth', 'Recessed apertures', 'Camera fly-through'],
     bans: ['Flat stacks', 'Opaque metal plates'],
     controls: [
@@ -144,9 +126,6 @@ export const paradigms = {
     statusBar: 'ink',
     summary: 'Time is laid down as sediment. Each tool is a formation in the section: drill to it and the overburden lifts to open a gallery. Every command lands a fresh layer and sends a shear wave down the column.',
     lineage: 'Robert Smithson · Hiroshi Sugimoto · stratigraphic core logs',
-    geometry: 'Full-width sediment beds, one drilled core, fold and fault traces',
-    polarity: 'Sand above, umber below, one oxide-red core',
-    navigation: 'Drill to a formation, excavate it, backfill to the surface',
     rules: ['Full-width horizontal beds', 'Depth is time', 'One vertical core'],
     bans: ['Floating panels', 'Radial menus'],
     controls: [
@@ -165,9 +144,6 @@ export const paradigms = {
     statusBar: 'ink',
     summary: 'Space repeats itself into oblivion. A floor of polka dots runs to a vanishing point and four dotted orbs float above it. Touch one and it swells until you are inside it, and every surface in the room is dots.',
     lineage: 'Yayoi Kusama · Infinity Mirror Rooms · surrealist accumulation',
-    geometry: 'Perspective dot floor to one vanishing point, four floating dotted orbs',
-    polarity: 'Infinity white, saturated multi-hue dots, one black horizon',
-    navigation: 'Touch an orb, be swallowed by it, step back out to the field',
     rules: ['Every surface is dots', 'Repetition to the horizon', 'One vanishing point'],
     bans: ['Bare undecorated surfaces', 'Rectangular cards', 'A second horizon'],
     controls: [
@@ -186,9 +162,6 @@ export const paradigms = {
     statusBar: 'ink',
     summary: 'Sunlit water seen in section, as a camera half under the surface sees it. Four orbs hold their depth. Release one and it rises to float on the waterline; the other three take on the index of water and are gone, and the tool is set in the clear water below.',
     lineage: 'David Doubilet · David Hockney · geometrical optics',
-    geometry: 'A waterline, four orbs at even depths, a lit floor',
-    polarity: 'Rayleigh blue over absorption cyan, clipped white, a green shore',
-    navigation: 'Release an orb, work in the clear water, sink it back',
     rules: ['One sun, one exposure', 'A highlight is an image of a light', 'White only where light clips'],
     bans: ['Painted gloss', 'Backdrop blur', 'White type'],
     controls: [
