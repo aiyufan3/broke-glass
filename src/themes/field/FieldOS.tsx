@@ -48,7 +48,8 @@ export default function FieldOS({ interactive }: ParadigmProps) {
       console.warn(`FieldOS dropped ${droppedSegments(field)} contour segments: the segment buffer is full.`)
     }
     if (selected >= 0) title.current = labels[selected]
-    const ctx = surface(canvas.current, SURFACE.width, SURFACE.height, ratio)
+    // While the camera falls, a dense screen's map is laid at half its resolution and the compositor scales it up; it lands sharp.
+    const ctx = surface(canvas.current, SURFACE.width, SURFACE.height, ratio >= 2 && field.open % 1 ? ratio / 2 : ratio)
     if (ctx) paintField(ctx, field, { labels, core: system.label, interval: `EQUIDISTANCE 1/${levels} OF THE WELL`, title: title.current, hits: hits.current })
 
     // Each launcher follows its well, and reaches over its name wherever the ground has set it. The tool shows once the viewer has landed.

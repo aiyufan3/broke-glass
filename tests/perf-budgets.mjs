@@ -16,7 +16,8 @@ export const bundle = {
   totalBytes: 1_400_000,
   /**
    * Largest single JavaScript file in dist/assets, which holds every engine. Measured 367,140 B; 429,438 B with
-   * eight paradigms (2026-12-13), 562 B left. A ninth needs a measured raise here, stated in this comment.
+   * eight paradigms (2026-12-13), 562 B left; 429,979 B with FieldOS and WetwareOS redrawn (2026-12-14), 21 B left.
+   * A ninth needs a measured raise here, stated in this comment.
    */
   largestScriptBytes: 430_000,
 }
@@ -55,15 +56,14 @@ export const throttled = {
    */
   probeMedianMs: 50,
   /**
-   * rAF median while the camera falls into a well after a FieldOS module is selected, from the tap until it has
-   * landed, ms. Measured locally (2026-12-14) over the 1400 ms after the tap: 49.9–50.0 at the commit before the shaded
-   * relief, 66.7 with every frame of the fall laid whole and its last stretch at full resolution, 33.3 with the layer
-   * laid at half resolution until the camera rests and the intermediate contours given way as it falls. From the tap
-   * until landed: 33.4 (p95 50.0–66.7). The first CI run (GitHub Linux runner, 2026-12-14) measured 83.4 from the tap
-   * until landed, a slower machine than the local one, so the local number of the earlier commit cannot be its budget
-   * there. Both commits' production bundles side by side, locally, over the 1400 ms after the tap, at equal slowdown:
-   * x4 50.0 before / 33.3 now, x8 100.0 / 83.3, x12 150.0 / 116.7. At x8 the relief measures what CI measured, so the
-   * budget is the earlier commit's number at x8: the fall may not be slower on CI than the plate it replaced.
+   * rAF median while the camera falls into a well after a FieldOS module is selected, ms, from the tap until the fall
+   * reads 1.00 (open ≥ .995, short of the landing itself). CI runs like the local machine at 8x: the relief as first
+   * written measured 83.4 on the first CI run (GitHub Linux runner, 2026-12-14) and 83.3 locally at 8x. The plate it
+   * replaced measured 50.0 locally at 4x and 100.0 at 8x (over the 1400 ms after the tap), so on CI it would take about
+   * 100. In flight the ground is now sampled at every other grid point, its floor filled to the shore, and a dense
+   * screen's map laid at half resolution for the compositor to scale up. Locally, tap to 1.00: x4 16.7, x8 33.4,
+   * x12 50.0 (p95 33.3, 66.7, 167–200), against 33.4, 83.3 and 116.7 before. The budget is held at 50, half what the
+   * replaced plate would take on CI: one vsync above the 33 expected there.
    */
-  fallMedianMs: 100,
+  fallMedianMs: 50,
 }

@@ -31,6 +31,8 @@ const FIELD_EXTENT = 560
 /** Intermediate contours closer than this many px to the next are left out, as a cartographer drops them on a cliff. */
 const MIN_GAP = 2.6
 const MAX_LEVELS_PER_CELL = 6
+/** The shore's level: just above the floor, so the floor's own grid points, at exactly 1, are under it. */
+const SHORE_LEVEL = 1 - 1e-4
 /** The most any extreme of the controls has drawn is 16,063 minor segments (Gravity Warp 100, 48 levels, stress). */
 const SEGMENT_CAPACITY = 24000
 const GRAIN_COUNT = 14
@@ -69,6 +71,8 @@ export type FieldState = {
   /** What the ground was last sampled from, and a count of the samplings: the painter redraws the relief only when it moves. */
   sampled: string
   version: number
+  /** Every how many grid points the ground was last sampled: each one at rest, every other one while the camera falls or climbs. */
+  stride: number
   /** The probe the ground was last pressed by, and the cells that pressing changed: [column, row, column, row], or null for all. */
   probed: string
   dirty: number[] | null
@@ -103,6 +107,8 @@ function seeded(seed: number) {
   }
 }
 
+const segments = (size: number): Segments => ({ data: new Float32Array(size), count: 0, dropped: 0 })
+
 export function createField(): FieldState {
   const random = seeded(3000)
   return {
@@ -122,6 +128,7 @@ export function createField(): FieldState {
     probeMass: 0,
     sampled: '',
     version: 0,
+    stride: 1,
     probed: '',
     dirty: null,
     base: new Float32Array(COLS * ROWS),
@@ -133,9 +140,9 @@ export function createField(): FieldState {
       return { ...seed, seed, trail: new Float32Array(TRAIL * 2) }
     }),
     depth: new Float32Array(COLS * ROWS),
-    major: { data: new Float32Array(SEGMENT_CAPACITY * 4), count: 0, dropped: 0 },
-    minor: { data: new Float32Array(SEGMENT_CAPACITY * 4), count: 0, dropped: 0 },
-    shore: { data: new Float32Array(SEGMENT_CAPACITY), count: 0, dropped: 0 },
+    major: segments(SEGMENT_CAPACITY * 4),
+    minor: segments(SEGMENT_CAPACITY * 4),
+    shore: segments(SEGMENT_CAPACITY),
     names: NAME_ANCHORS.map(() => new Float32Array((NAME_REACH * 2 + 1) * 2)),
   }
 }
@@ -174,11 +181,7 @@ function loadMasses(state: FieldState, inputs: FieldInputs, time: number) {
  * core, so every level of the ground is a circle; added mass can only pull those circles inward.
  */
 export function equivalentRadius(state: FieldState, x: number, y: number) {
-  let phi = 1 / Math.max(1, Math.hypot(x - CORE.x, y - CORE.y))
-  for (const body of state.bodies) {
-    if (body.mass) phi += body.mass / Math.sqrt((x - body.x) ** 2 + (y - body.y) ** 2 + BODY_SOFTENING ** 2)
-  }
-  return 1 / (phi + pressed(state, x, y))
+  return equivalentGradient(state, x, y).u
 }
 
 /** Depth of the ground under a point on screen: the potential scaled so that the shore is 1 and the plain at infinity 0. */
@@ -194,14 +197,14 @@ function equivalentGradient(state: FieldState, x: number, y: number) {
   let phi = 1 / distance
   let gx = -dx / distance ** 3
   let gy = -dy / distance ** 3
-  const add = (mass: number, sx: number, sy: number, softening: number) => {
-    const square = (x - sx) ** 2 + (y - sy) ** 2 + softening ** 2
+  for (const { mass, x: sx, y: sy } of state.bodies) {
+    if (!mass) continue
+    const square = (x - sx) ** 2 + (y - sy) ** 2 + BODY_SOFTENING ** 2
     const root = Math.sqrt(square)
     phi += mass / root
     gx -= mass * (x - sx) / (square * root)
     gy -= mass * (y - sy) / (square * root)
   }
-  for (const body of state.bodies) if (body.mass) add(body.mass, body.x, body.y, BODY_SOFTENING)
   const reach = 1 - ((x - state.pointer.x) ** 2 + (y - state.pointer.y) ** 2) / PROBE_REACH ** 2
   if (state.probeMass && reach > 0) {
     phi += state.probeMass / PROBE_SOFTENING * reach * reach
@@ -222,10 +225,12 @@ function pressed(state: FieldState, x: number, y: number) {
 
 function sampleDepth(state: FieldState, [first, top, last, bottom]: number[]) {
   const { depth, base, ripples, core, zoom } = state
-  const whole = !first && !top && last === COLS - 1 && bottom === ROWS - 1
-  for (let row = top; row <= bottom; row++) {
+  // Unless only the probe moved, everything but the probe is sampled again too.
+  const whole = !state.dirty
+  const { stride } = state
+  for (let row = top; row <= bottom; row += stride) {
     const y = CORE.y + (row * CELL - core.y) / zoom
-    for (let column = first, index = row * COLS + first; column <= last; column++, index++) {
+    for (let column = first, index = row * COLS + first; column <= last; column += stride, index += stride) {
       const x = CORE.x + (column * CELL - core.x) / zoom
       if (whole) {
         const probe = state.probeMass
@@ -270,35 +275,42 @@ export function interval(state: FieldState) {
  * singularity, it would come nearer than MIN_GAP to the next, so a cliff shows its index contours and no black band.
  */
 function contour(state: FieldState) {
-  const { depth, major, minor, shore } = state
+  const { depth, major, minor, shore, stride } = state
   const step = interval(state)
   // Round a bare singularity the gap between levels near depth d is step · shore / d²: below this depth it is under MIN_GAP.
   const steepest = Math.sqrt(step * shoreRadius(state) / MIN_GAP)
   major.count = minor.count = shore.count = major.dropped = minor.dropped = shore.dropped = 0
-  for (let row = 0; row < ROWS - 1; row++) {
+  // Each cell spans `stride` grid points; at a stride of 2 the last column is left out, under the sheet's masked edge.
+  const size = CELL * stride
+  for (let row = 0; row + stride < ROWS; row += stride) {
     const top = row * CELL
-    for (let column = 0; column < COLS - 1; column++) {
+    for (let column = 0; column + stride < COLS; column += stride) {
       const index = row * COLS + column
       const a = depth[index]
-      const b = depth[index + 1]
-      const c = depth[index + COLS + 1]
-      const d = depth[index + COLS]
-      const first = Math.max(0, Math.ceil((1 - Math.max(a, b, c, d)) / step - 1e-4))
-      const last = Math.min(state.levels, Math.floor((1 - Math.min(a, b, c, d)) / step))
-      if (last < first || last - first >= MAX_LEVELS_PER_CELL) continue
+      const b = depth[index + stride]
+      const c = depth[index + COLS * stride + stride]
+      const d = depth[index + COLS * stride]
+      // The shore is drawn a ten-thousandth up from the floor: a cell whose highest corner is above it holds it.
+      const deepest = Math.max(a, b, c, d)
+      const first = deepest > SHORE_LEVEL ? 0 : Math.max(1, Math.ceil((1 - deepest) / step - 1e-4))
+      let last = Math.min(state.levels, Math.floor((1 - Math.min(a, b, c, d)) / step))
+      // A cell holding more levels than it can show is a cliff: it keeps the shore, if it holds it, and nothing else, so
+      // the shore stays closed for the floor to be filled from (`last = first` is 0 then, so the cell is kept with ring 0
+      // alone; otherwise it is skipped). A cell `stride` points wide holds as many levels per px as one a point wide.
+      if (last < first || last - first >= MAX_LEVELS_PER_CELL * stride && (last = first)) continue
       const left = column * CELL
       for (let ring = first; ring <= last; ring++) {
         const target = ring ? ring % 5 ? minor : major : shore
-        const level = 1 - Math.max(ring * step, 1e-4)
+        const level = ring ? 1 - ring * step : SHORE_LEVEL
         if (target === minor && level > steepest) continue
         const mask = (a > level ? 8 : 0) | (b > level ? 4 : 0) | (c > level ? 2 : 0) | (d > level ? 1 : 0)
         if (mask === 0 || mask === 15) continue
-        const topX = left + CELL * (level - a) / (b - a)
-        const bottomX = left + CELL * (level - d) / (c - d)
-        const leftY = top + CELL * (level - a) / (d - a)
-        const rightY = top + CELL * (level - b) / (c - b)
-        const right = left + CELL
-        const bottom = top + CELL
+        const topX = left + size * (level - a) / (b - a)
+        const bottomX = left + size * (level - d) / (c - d)
+        const leftY = top + size * (level - a) / (d - a)
+        const rightY = top + size * (level - b) / (c - b)
+        const right = left + size
+        const bottom = top + size
         switch (mask) {
           case 1: case 14: push(target, left, leftY, bottomX, bottom); break
           case 2: case 13: push(target, bottomX, bottom, right, rightY); break
@@ -476,7 +488,7 @@ function select(state: FieldState, inputs: FieldInputs, animate: boolean) {
  * Samples and contours the ground again only when something that shapes it has moved by a hundredth
  * of a pixel: an idle plain with grains rolling over it costs the grains alone.
  */
-function resample(state: FieldState, always: boolean) {
+function resample(state: FieldState, always: unknown) {
   // A body with no mass shapes nothing but its name, and names are only set before the viewer falls.
   const shape = [state.open * 1e3, state.levels, ...state.ripples.map((ripple) => ripple.age), ...state.bodies.flatMap((body) => body.mass || state.open < .2 ? [body.x, body.y, body.mass * 1e4] : [0])]
     .map((value) => value.toFixed(2)).join()
@@ -486,16 +498,19 @@ function resample(state: FieldState, always: boolean) {
     return
   }
   // Only the probe moved: the ground changes inside its reach, where it was and where it is, and nowhere else.
-  const [mass, x0, y0] = state.probed.split(',').map(Number)
+  const [mass, ...was] = state.probed.split(',').map(Number)
   const near = state.zoom * PROBE_REACH + CELL
-  const [x1, y1] = [state.pointer.x, state.pointer.y]
-  state.dirty = always || shape !== state.sampled ? null : [
-    Math.max(0, Math.floor((Math.min(mass ? x0 : x1, x1) - near) / CELL)), Math.max(0, Math.floor((Math.min(mass ? y0 : y1, y1) - near) / CELL)),
-    Math.min(COLS - 1, Math.ceil((Math.max(mass ? x0 : x1, x1) + near) / CELL)), Math.min(ROWS - 1, Math.ceil((Math.max(mass ? y0 : y1, y1) + near) / CELL)),
-  ]
+  const is = [state.pointer.x, state.pointer.y]
+  // Each side of the box round where the probe was, if it pressed, and where it is: left, top, right, bottom.
+  state.dirty = always || shape !== state.sampled ? null : [0, 1, 0, 1].map((axis, side) => {
+    const ends = [mass ? was[axis] : is[axis], is[axis]]
+    return side < 2 ? Math.max(0, Math.floor((Math.min(...ends) - near) / CELL)) : Math.min((axis ? ROWS : COLS) - 1, Math.ceil((Math.max(...ends) + near) / CELL))
+  })
   state.sampled = shape
   state.probed = probe
   state.version++
+  // While the camera falls or climbs the ground is sampled at every other grid point: it lands sharp.
+  state.stride = state.open % 1 ? 2 : 1
   sampleDepth(state, state.dirty ?? [0, 0, COLS - 1, ROWS - 1])
   contour(state)
   if (state.selected < 0 && state.open < .2) NAME_ANCHORS.forEach((anchor, index) => traceName(state, { x: anchor.x + state.bodies[index].x - BODY_HOMES[index].x, y: anchor.y + state.bodies[index].y - BODY_HOMES[index].y }, state.names[index]))
@@ -522,7 +537,9 @@ export function stepField(state: FieldState, inputs: FieldInputs, time: number, 
 
   loadMasses(state, inputs, time)
   stepGrains(state, inputs.drift * (inputs.stress ? 2.3 : 1), seconds)
-  resample(state, false)
+  // In flight, and on the frame that lands, the ground is sampled whole: the probe alone never re-samples it then, and
+  // a frame that lands is never taken for one where nothing moved.
+  resample(state, state.open % 1 || state.stride > 1)
 }
 
 /** Settled state for a still frame: no springs in flight, no transient waves, every grain where its seed put it. */

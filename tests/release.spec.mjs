@@ -670,6 +670,48 @@ test('the FieldOS Telemetry section names its reading for assistive technology',
   await expect(page.getByRole('img', { name: /^Latency \d+\.\d ms$/ })).toBeVisible()
 })
 
+test('on a dense phone the FieldOS map falls at half its resolution with its floor laid, and lands at full resolution, filled to the shore', async ({ browser, baseURL }) => {
+  // Every frame of the fall lays the ground again: a dense screen's map is laid at half its resolution and the compositor
+  // scales it up. The floor is filled to its shore rather than shaded on the grid, in flight and at rest.
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true })
+  try {
+    const page = await context.newPage()
+    await page.goto('./#field')
+    await page.evaluate(() => document.fonts.ready)
+    const sharp = await page.locator('.field-map').evaluate((canvas) => canvas.width)
+    const frames = await page.evaluate(() => new Promise((done) => {
+      const host = document.querySelector('.field-os')
+      const canvas = host.querySelector('.field-map')
+      const seen = []
+      const tick = () => {
+        const fall = host.style.getPropertyValue('--fall')
+        // (200, 380) is on the floor at every moment: inside the singularity's shore at rest, and the floor's once landed.
+        const pixel = canvas.getContext('2d').getImageData(Math.round(200 * canvas.width / 377), Math.round(380 * canvas.height / 836), 1, 1).data
+        seen.push({ fall: Number(fall), width: canvas.width, pixel: [...pixel.slice(0, 3)] })
+        if (fall === '1.00') done(seen)
+        else requestAnimationFrame(tick)
+      }
+      document.querySelectorAll('.field-node')[2].click()
+      requestAnimationFrame(tick)
+    }))
+    const flying = frames.filter(({ fall }) => fall > .05 && fall < .95)
+    expect(flying.length).toBeGreaterThan(3)
+    for (const { fall, width } of flying) expect(Math.abs(width * 2 - sharp), `canvas width at fall ${fall}`).toBeLessThanOrEqual(1)
+    // The floor's ink, #161e26, in every frame of the fall.
+    for (const { fall, pixel } of frames) expect(Math.max(...pixel.map((channel, at) => Math.abs(channel - [22, 30, 38][at]))), `floor at fall ${fall}`).toBeLessThanOrEqual(6)
+    // The fall reads 1.00 for its last thousandths; once the camera rests on the floor the map is laid sharp again.
+    await expect.poll(() => page.locator('.field-map').evaluate((canvas) => canvas.width)).toBe(sharp)
+    // Landed, the shore is a circle of 150 px round the workspace at (188.5, 437), stroked 3.4 px wide: 2.5 px inside it is
+    // the floor's ink, 2.5 px outside the bare ground.
+    const [inside, outside] = await page.locator('.field-map').evaluate((canvas) => [147.5, 152.5].map((radius) => [...canvas.getContext('2d')
+      .getImageData(Math.round(188.5 * canvas.width / 377), Math.round((437 - radius) * canvas.height / 836), 1, 1).data.slice(0, 3)]))
+    expect(Math.max(...inside.map((channel, at) => Math.abs(channel - [22, 30, 38][at]))), `inside the shore: ${inside}`).toBeLessThanOrEqual(6)
+    expect(Math.min(...outside), `outside the shore: ${outside}`).toBeGreaterThan(150)
+  } finally {
+    await context.close()
+  }
+})
+
 test('opening a tool moves keyboard focus into it and closing it returns focus to its launcher, in every paradigm', async ({ page }) => {
   await page.goto('./#field')
   for (let i = 0; i < names.length; i++) {

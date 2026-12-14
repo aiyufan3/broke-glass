@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { BODY_HOMES, CORE, HORIZON, NAME_REACH, createField, depthAt, interval, probeReading, settleField, shoreRadius, stepField } from '../../src/themes/field/potential'
+import { BODY_HOMES, CELL, COLS, CORE, HORIZON, NAME_REACH, createField, depthAt, emitRipple, interval, probeReading, settleField, shoreRadius, stepField } from '../../src/themes/field/potential'
 import type { FieldInputs } from '../../src/themes/field/potential'
 import { COORDINATES, createCloud, encodeBits, settleCloud } from '../../src/themes/quantum/cloud'
 import { APERTURE, EYE, SLAB, SLABS, SURFACE, createFlight, settleFlight, toScreen, toView } from '../../src/themes/spatial/camera'
@@ -195,6 +195,151 @@ test('a probe that moved alone re-samples only round itself, and leaves the grou
   }
   expect(partial).toBeGreaterThan(80)
 })
+
+test('in flight the ground is sampled at every other grid point, and landed it is exactly the still frame, at any frame rate', () => {
+  // Whole-ms intervals of a throttled phone: one of them leaves the frame before the landing a millionth past the floor.
+  const phone = [46, 26, 28, 42, 29, 39, 41, 32, 29, 21, 48, 36, 32, 46, 45, 45, 47, 46, 25, 42, 50, 45, 35, 45, 34, 38, 46, 49]
+  for (const selected of [0, 2, 3]) {
+    for (const cadence of [[FRAME_MS], phone]) {
+      const label = `module ${selected}, ${cadence.length > 1 ? 'phone' : '60 Hz'}`
+      const field = createField()
+      settleField(field, rest, 0)
+      // A grid point off the lattice keeps what the still frame put there for as long as the camera moves.
+      const off = COLS + 1
+      const before = field.depth[off]
+      const inputs = { ...rest, selected }
+      let coarse = 0
+      let time = 0
+      for (let step = 0; step < 240 && field.open !== 1; step++) {
+        const delta = cadence[step] ?? FRAME_MS
+        stepField(field, inputs, time += delta, delta)
+        if (field.open % 1) {
+          expect(field.stride, `${label}, step ${step}`).toBe(2)
+          expect(field.depth[off], `${label}, step ${step}`).toBe(before)
+          coarse++
+        }
+      }
+      expect(coarse, label).toBeGreaterThan(12)
+      expect(field.open, label).toBe(1)
+      expect(field.stride, label).toBe(1)
+      const still = createField()
+      settleField(still, inputs, 0)
+      expect(field.depth.every((depth, cell) => depth === still.depth[cell]), label).toBe(true)
+      for (const set of ['major', 'minor', 'shore'] as const) {
+        expect(field[set].data.subarray(0, field[set].count * 4), `${set}, ${label}`).toEqual(still[set].data.subarray(0, still[set].count * 4))
+      }
+      // Climbing out the ground is sampled coarsely again, and whole once the viewer is back on the plain.
+      for (let step = 0; step < 240 && field.open !== 0; step++) {
+        const delta = cadence[step] ?? FRAME_MS
+        stepField(field, rest, time += delta, delta)
+        expect(field.stride, `${label}, out, step ${step}`).toBe(field.open % 1 ? 2 : 1)
+      }
+      expect(field.open, label).toBe(0)
+      expect(field.stride, label).toBe(1)
+    }
+  }
+})
+
+test('in flight the probe never re-samples the ground on its own, not even in the slow tail of a climb-out called off', () => {
+  // At the end of a climb-out the fall moves by less than the ground is keyed by, so a moving probe can be the only
+  // change; its box is not on the coarse lattice, so in flight the ground is always sampled whole. The session: hover a
+  // module, select it, call it off after a few frames, the pointer walking all the while. These four runs, at 60, 120
+  // and 144 Hz, are ones where the probe alone used to re-sample the ground in the tail.
+  let tail = 0
+  let alone = 0
+  for (const run of [4, 14, 21, 23]) {
+    let seed = run * 7919
+    const random = () => (seed = seed * 1103515245 + 12345 & 0x7fffffff) / 0x7fffffff
+    const inputs = { ...rest, levels: [30, 48, 13][run % 3], drift: .28 }
+    const field = createField()
+    settleField(field, inputs, 0)
+    const frame = 1000 / [60, 120, 144][run % 3]
+    let time = 0
+    let open = 0
+    const step = (selected: number, walk: boolean) => {
+      const delta = frame * (.9 + random() * .2)
+      if (walk) field.pointer = { x: field.pointer.x + (random() - .5) * 6, y: field.pointer.y + (random() - .5) * 6 }
+      stepField(field, { ...inputs, selected }, time += delta, delta)
+      if (field.stride > 1 && Math.abs(field.open - open) < 1e-5 && walk) tail++
+      if (field.stride > 1 && field.dirty) alone++
+      open = field.open
+    }
+    field.pointerInside = true
+    field.pointer = { x: 40 + random() * 300, y: 100 + random() * 600 }
+    for (let frames = 0; frames < 40; frames++) step(-1, true)
+    field.hover = run % 4
+    for (let frames = 0; frames < 20; frames++) step(-1, false)
+    field.hover = -1
+    const interrupt = 5 + Math.floor(random() * 70)
+    for (let frames = 0; frames < interrupt && field.open !== 1; frames++) step(run % 4, true)
+    for (let frames = 0; frames < 1000 && field.open !== 0; frames++) step(-1, true)
+  }
+  expect(tail).toBeGreaterThan(0)
+  expect(alone).toBe(0)
+  // Four sessions, their hovers sampled whole: about 1 s locally, longer on a CI runner under coverage.
+}, 60_000)
+
+test('in flight the shore is drawn where the floor begins, to within what a coarse cell allows, at any Gravity Warp', () => {
+  // The floor is filled to the shore while the camera moves, so the shore has to be where the ground says it is. A 4 px
+  // cell interpolates 1 / r linearly, which on the 76 px shore errs by up to (4 px)² / (4 · 76 px) ≈ .053 px.
+  for (const warp of [0, .58, 1]) {
+    for (const selected of [1, 2]) {
+      const field = createField()
+      settleField(field, { ...rest, warp }, 0)
+      let worst = 0
+      let frames = 0
+      for (let step = 0; step < 240 && field.open !== 1; step++) {
+        stepField(field, { ...rest, warp, selected }, step * FRAME_MS, FRAME_MS)
+        if (field.stride < 2) continue
+        frames++
+        // Depth is shore / radius on screen, so near the shore a px of radius is 1 / shore of depth.
+        const { data, count } = field.shore
+        for (let at = 0; at < count * 4; at += 2) worst = Math.max(worst, Math.abs(depthAt(field, data[at], data[at + 1]) - (1 - 1e-4)) * shoreRadius(field))
+      }
+      expect(frames).toBeGreaterThan(20)
+      expect(worst, `warp ${warp}, module ${selected}`).toBeLessThan((2 * CELL) ** 2 / (4 * HORIZON) * 1.1)
+    }
+  }
+})
+
+test('the shore always closes on itself: every end of one of its segments is the end of another, at rest and in flight', () => {
+  // The floor is filled from the shore's segments joined end to end: a cell that dropped its piece of the shore would open
+  // it. Calm ground, and the wildest there is: full Gravity Warp under stress, a spike's ripples running out through the
+  // shore while the probe presses along it. Each falls in and is called off after 25 frames, or lands and climbs out.
+  const odd = (field: ReturnType<typeof createField>) => {
+    const ends = new Map<string, number>()
+    const { data, count } = field.shore
+    for (let at = 0; at < count * 4; at += 2) ends.set(data[at] + ',' + data[at + 1], (ends.get(data[at] + ',' + data[at + 1]) ?? 0) + 1)
+    return [...ends.values()].some((times) => times % 2)
+  }
+  let broken = 0
+  let still = 0
+  let coarse = 0
+  // [levels, wild, where the probe starts round the shore in degrees, frames before the fall is called off]. At 48 levels
+  // the wild ground at 180° opened the shore three times, once in flight, where a cliff cell dropped its piece of it.
+  const cases = [[8, false, 0, 90], [48, false, 0, 90], [8, true, 180, 25], [48, true, 180, 25], [48, true, 180, 90]] as const
+  for (const [levels, wild, angle, interrupt] of cases) {
+    const inputs = { ...rest, levels, warp: wild ? 1 : 0, stress: wild, drift: .28 }
+    const field = createField()
+    settleField(field, inputs, 0)
+    if (odd(field)) broken++
+    field.pointerInside = true
+    for (let step = 0; step < 220; step++) {
+      const turn = (angle + step * 3) * Math.PI / 180
+      const reach = shoreRadius(field) + Math.sin(step * .3) * 6
+      field.pointer = { x: field.core.x + Math.cos(turn) * reach, y: field.core.y + Math.sin(turn) * reach }
+      if (wild && step % 37 === 0) emitRipple(field, 15)
+      stepField(field, { ...inputs, selected: step >= 20 && step < 20 + interrupt ? 1 : -1 }, step * FRAME_MS, FRAME_MS)
+      if (odd(field)) broken++
+      if (field.stride > 1) coarse++
+      else still++
+    }
+  }
+  expect(still).toBeGreaterThan(300)
+  expect(coarse).toBeGreaterThan(300)
+  expect(broken).toBe(0)
+  // 1,100 frames, the wild ones sampled whole at rest: about 2 s locally, longer on a CI runner under coverage.
+}, 60_000)
 
 test('every fork drawn obeys Rall\'s 3/2 power rule, at every Arborisation', () => {
   let forks = 0
