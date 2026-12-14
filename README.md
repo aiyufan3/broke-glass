@@ -164,7 +164,7 @@ All eight draw to Canvas 2D. SpatialOS adds CSS 3D for its slabs. Readouts descr
 
 <br>
 
-Node **20.19+** or **22.12+** to build. The test toolchain (Vitest 5) needs **22.12+**.
+Node **22.13+**, **24** or **26+**: the releases Vite, Vitest, ESLint and dependency-cruiser all support.
 
 ```sh
 npm install
