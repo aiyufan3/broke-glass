@@ -174,7 +174,7 @@ test('a crater dragged at the singularity stops on its wall: it keeps its dent, 
   // Eight full-field drags, contours included: about 5 s under coverage locally, longer on a CI runner.
 }, 60_000)
 
-test('a probe that moved alone re-samples only round itself, and leaves the ground exactly as a whole re-sampling would', () => {
+test('a probe that moved alone re-samples only round itself, and leaves the ground, its contours and the names exactly as a whole re-sampling would', () => {
   const inputs = { ...rest, warp: 1 }
   const [alone, whole] = [createField(), createField()]
   for (const field of [alone, whole]) {
@@ -194,9 +194,39 @@ test('a probe that moved alone re-samples only round itself, and leaves the grou
       expect(alone[set].count, `${set}, frame ${step}`).toBe(whole[set].count)
       expect(alone[set].data.subarray(0, alone[set].count * 4)).toEqual(whole[set].data.subarray(0, whole[set].count * 4))
     }
+    // The contours are marched again only in the rows round the probe, and a name only where the probe reaches it.
+    expect(alone.names, `names, frame ${step}`).toEqual(whole.names)
   }
   expect(partial).toBeGreaterThan(80)
   // A whole re-sampling beside every probe frame: about 1.4 s locally under coverage, over 5 s on a slow CI runner.
+}, 60_000)
+
+test('while a module still creeps home, a probe that moved alone has every name traced again, as a whole re-sampling would', () => {
+  // A module let go of springs home, and its charge fades: for a while after the ground stops being keyed by them (to a
+  // hundredth of a pixel) they still change in their last bits. A probe that moves alone then, far from every name, must
+  // not leave a name where the module put it before.
+  const inputs = { ...rest, warp: 1 }
+  const [alone, whole] = [createField(), createField()]
+  for (const field of [alone, whole]) {
+    field.pointerInside = true
+    field.pointer = { x: 300, y: 700 }
+    settleField(field, inputs, 0)
+  }
+  let creeping = 0
+  for (let step = 0; step < 240; step++) {
+    const pointer = { x: 300 + Math.cos(step / 7) * 30, y: 700 + Math.sin(step / 7) * 30 }
+    for (const field of [alone, whole]) {
+      field.pointer = { ...pointer }
+      field.hover = step < 20 ? 1 : -1
+    }
+    whole.sampled = ''
+    const before = alone.bodies.map((body) => [body.x, body.y, body.mass].join())
+    for (const field of [alone, whole]) stepField(field, inputs, step * FRAME_MS, FRAME_MS)
+    if (alone.dirty && alone.bodies.some((body, index) => [body.x, body.y, body.mass].join() !== before[index])) creeping++
+    expect(alone.names, `frame ${step}`).toEqual(whole.names)
+  }
+  expect(creeping).toBeGreaterThan(10)
+  // A whole re-sampling beside each of 240 frames: about a second locally, longer on a CI runner under coverage.
 }, 60_000)
 
 test('in flight the ground is sampled at every other grid point, and landed it is exactly the still frame, at any frame rate', () => {

@@ -87,6 +87,8 @@ export type FieldState = {
   starts: Int32Array[]
   /** For each module, the level between two contours through its name's anchor, as a point every px of arc. */
   names: Float32Array[]
+  /** Every module's x, y and mass, to the bit, when the names were last traced. */
+  traced: string
 }
 
 export type FieldInputs = {
@@ -144,6 +146,7 @@ export function createField(): FieldState {
     shore: segments(SEGMENT_CAPACITY),
     starts: [0, 1, 2].map(() => new Int32Array(ROWS)),
     names: NAME_ANCHORS.map(() => new Float32Array((NAME_REACH * 2 + 1) * 2)),
+    traced: '',
   }
 }
 
@@ -530,7 +533,27 @@ function resample(state: FieldState, always: unknown) {
   state.stride = state.open % 1 ? 2 : 1
   sampleDepth(state, state.dirty ?? [0, 0, COLS - 1, ROWS - 1])
   contour(state, state.dirty)
-  if (state.selected < 0 && state.open < .2) NAME_ANCHORS.forEach((anchor, index) => traceName(state, { x: anchor.x + state.bodies[index].x - BODY_HOMES[index].x, y: anchor.y + state.bodies[index].y - BODY_HOMES[index].y }, state.names[index]))
+  if (state.selected < 0 && state.open < .2) {
+    // A probe that moved alone, with every module where it was to the bit, bends only the names its box reaches: the line
+    // of any other runs over ground that is just as it was, so tracing it again would find every point where it is.
+    const traced = state.bodies.flatMap((body) => [body.x, body.y, body.mass]).join()
+    const moved = traced !== state.traced
+    state.traced = traced
+    NAME_ANCHORS.forEach((anchor, index) => {
+      const at = { x: anchor.x + state.bodies[index].x - BODY_HOMES[index].x, y: anchor.y + state.bodies[index].y - BODY_HOMES[index].y }
+      if (!state.dirty || moved || reaches(state.dirty, state.names[index], at)) traceName(state, at, state.names[index])
+    })
+  }
+}
+
+/**
+ * Whether a probe's box, in grid points, comes within 10 px of a name's anchor or of any point of its line: within that
+ * the tracing may have settled through ground the probe has pressed.
+ */
+function reaches([first, top, last, bottom]: number[], line: Float32Array, anchor: Vec) {
+  const near = (x: number, y: number) => x > first * CELL - 10 && x < last * CELL + 10 && y > top * CELL - 10 && y < bottom * CELL + 10
+  for (let point = 0; point < line.length; point += 2) if (near(line[point], line[point + 1])) return true
+  return near(anchor.x, anchor.y)
 }
 
 export function stepField(state: FieldState, inputs: FieldInputs, time: number, delta: number) {
