@@ -45,6 +45,8 @@ type Cache = {
   layered: number[]
   lines: Path2D[]
   lined: number
+  /** Whether the lines hold the intermediate contours: they are left out while they are drawn at no weight. */
+  minor: boolean
   lettered: number[]
   names: Letter[][]
   knockout: Path2D
@@ -115,17 +117,18 @@ function paintRelief(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingCon
  * Contours in the manner of Tanaka's illuminated contours, in ink: a line on a slope that faces the
  * lamp is drawn fine and faint, one on a slope turned away from it heavier and darker.
  * `facing` is the cosine between the slope's fall line and the direction of the lamp. Built once per sampling,
- * as 32 paths: minor and index, each in sixteen weights.
+ * as 32 paths: minor and index, each in sixteen weights. The minor ones are left empty unless they are drawn (`minor`).
  */
-function contours(state: FieldState, cache: Cache, box: number[] | null) {
-  if (cache.lined === state.version && !box) return cache.lines
+function contours(state: FieldState, cache: Cache, box: number[] | null, minor: boolean) {
+  if (cache.lined === state.version && !box && (cache.minor || !minor)) return cache.lines
   cache.lined = box ? -1 : state.version
+  cache.minor = minor
   const { depth, stride } = state
   // The slope is read at the grid point of the lattice nearest a segment's middle.
   const at = (value: number) => stride * Math.round(value / CELL / stride)
   const lines = Array.from({ length: 32 }, () => new Path2D())
   ;[state.minor, state.major].forEach(({ data, count }, set) => {
-    for (let index = 0; index < count * 4; index += 4) {
+    for (let index = 0; index < (set || minor ? count * 4 : 0); index += 4) {
       if (box && (data[index] < box[0] - 2 || data[index] > box[2] + 2 || data[index + 1] < box[1] - 2 || data[index + 1] > box[3] + 2)) continue
       const cell = at((data[index + 1] + data[index + 3]) / 2) * COLS + at((data[index] + data[index + 2]) / 2)
       const dx = depth[cell + stride] - depth[cell - stride] || 0
@@ -145,16 +148,16 @@ function contours(state: FieldState, cache: Cache, box: number[] | null) {
  */
 function outline({ data, count }: { data: Float32Array; count: number }) {
   const path = new Path2D()
-  // Every end of every segment, by its place: a segment's two ends are at 4s and 4s + 2 in its data, so `end ^ 2` is the other.
-  const ends = new Map<string, number[]>()
-  const key = (end: number) => data[end] + ',' + data[end + 1]
-  for (let end = 0; end < count * 4; end += 2) ends.set(key(end), [...ends.get(key(end)) ?? [], end])
+  // Every end of every segment, by its x: a segment's two ends are at 4s and 4s + 2 in its data, so `end ^ 2` is the other.
+  // Few ends share an x, and of those the ones at the same place are told by their y.
+  const ends = new Map<number, number[]>()
+  for (let end = 0; end < count * 4; end += 2) ends.set(data[end], [...ends.get(data[end]) ?? [], end])
   const used = new Uint8Array(count)
   for (let first = 0; first < count * 4; first += 4) {
     if (used[first >> 2]) continue
     path.moveTo(data[first], data[first + 1])
     // Along a segment to its other end, then on along whichever segment meets it there that is not yet drawn.
-    for (let end = first; end >= 0; end = ends.get(key(end ^ 2))!.find((next) => !used[next >> 2]) ?? -1) {
+    for (let end = first; end >= 0; end = ends.get(data[end ^ 2])!.find((next) => !used[next >> 2] && data[next + 1] === data[(end ^ 2) + 1]) ?? -1) {
       used[end >> 2] = 1
       path.lineTo(data[end ^ 2], data[(end ^ 2) + 1])
     }
@@ -240,7 +243,7 @@ export function paintField(ctx: CanvasRenderingContext2D, state: FieldState, vie
     const image = relief.getContext('2d')!.createImageData(COLS, ROWS)
     // The tone is opaque everywhere: only its colour is shaded.
     image.data.fill(255)
-    caches.set(state, cache = { relief, image, shaded: -1, layered: [], lines: [], lined: -1, lettered: [], names: [], knockout: new Path2D(), floor: new Path2D() })
+    caches.set(state, cache = { relief, image, shaded: -1, layered: [], lines: [], lined: -1, minor: false, lettered: [], names: [], knockout: new Path2D(), floor: new Path2D() })
   }
   ctx.globalAlpha = 1
   // A grain at rest is a segment of no length: with butt ends it leaves no mark.
@@ -306,11 +309,12 @@ export function paintField(ctx: CanvasRenderingContext2D, state: FieldState, vie
     sheet.globalAlpha = 1
     paintRelief(sheet, state, cache)
     sheet.strokeStyle = SEPIA
-    contours(state, cache, box || null).forEach((path, index) => {
+    // The intermediate contours give way as the viewer falls: on the floor's walls only the index contours stand.
+    const faint = .62 * Math.max(0, 1 - open * 2.5)
+    contours(state, cache, box || null, faint > 0).forEach((path, index) => {
       const weight = index % 16
       sheet.lineWidth = (index < 16 ? 1 : 1.5) * (.35 + weight * .07)
-      // The intermediate contours give way as the viewer falls: on the floor's walls only the index contours stand.
-      sheet.globalAlpha = (index < 16 ? .62 * Math.max(0, 1 - open * 2.5) : .8) * (.55 + weight * .03)
+      sheet.globalAlpha = (index < 16 ? faint : .8) * (.55 + weight * .03)
       if (sheet.globalAlpha) sheet.stroke(path)
     })
     // Under lettering the contours are knocked out: the ground is laid again across its band, as a map masks its names.
