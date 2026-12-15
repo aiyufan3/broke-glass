@@ -179,4 +179,40 @@ describe('FieldOS contours never drop segments silently', () => {
     settleField(healthy, { warp: .58, levels: 30, drift: 0, stress: false, selected: -1 }, 0)
     expect(healthy.major.count + healthy.minor.count).toBe(field.major.count + field.minor.count + droppedSegments(field))
   })
+
+  test('a probe that moved alone leaves a full or overflowing buffer exactly as a whole pass would', () => {
+    // A probe that moves alone has only its own rows of cells marched again, unless the last pass dropped segments, or the
+    // rows after its box would no longer fit: then the whole field is marched, and what a whole pass keeps and drops is
+    // kept and dropped. Buffers a segment short of a still frame drop from the start; buffers exactly its size overflow
+    // once the probe presses enough contours into its dent.
+    const inputs = { warp: 1, levels: 30, drift: 0, stress: false, selected: -1 }
+    const still = createField()
+    settleField(still, inputs, 0)
+    for (const room of [-1, 0]) {
+      const [alone, whole] = [createField(), createField()]
+      for (const field of [alone, whole]) {
+        for (const set of ['major', 'minor', 'shore'] as const) field[set] = { data: new Float32Array(4 * (still[set].count + room)), count: 0, dropped: 0 }
+        field.pointerInside = true
+        field.pointer = { x: 150, y: 420 }
+        settleField(field, inputs, 0)
+      }
+      let partial = 0
+      let dropping = 0
+      for (let step = 0; step < 90; step++) {
+        const pointer = { x: 150 + Math.cos(step / 9) * 70, y: 420 + Math.sin(step / 9) * 110 }
+        for (const field of [alone, whole]) field.pointer = { ...pointer }
+        whole.sampled = ''
+        for (const field of [alone, whole]) stepField(field, inputs, step * 1000 / 60, 1000 / 60)
+        if (alone.dirty) partial++
+        if (droppedSegments(alone)) dropping++
+        for (const set of ['major', 'minor', 'shore'] as const) {
+          const label = `room ${room}, ${set}, frame ${step}`
+          expect([alone[set].count, alone[set].dropped], label).toEqual([whole[set].count, whole[set].dropped])
+          expect(alone[set].data, label).toEqual(whole[set].data)
+        }
+      }
+      expect(partial, `room ${room}`).toBeGreaterThan(80)
+      expect(dropping, `room ${room}`).toBeGreaterThan(room < 0 ? 80 : 0)
+    }
+  }, 60_000)
 })

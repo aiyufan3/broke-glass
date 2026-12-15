@@ -83,6 +83,8 @@ export type FieldState = {
   major: Segments
   minor: Segments
   shore: Segments
+  /** For major, minor and shore: the count before each row of cells, and after the last, as the last pass left them. */
+  starts: Int32Array[]
   /** For each module, the level between two contours through its name's anchor, as a point every px of arc. */
   names: Float32Array[]
 }
@@ -140,6 +142,7 @@ export function createField(): FieldState {
     major: segments(SEGMENT_CAPACITY * 4),
     minor: segments(SEGMENT_CAPACITY * 4),
     shore: segments(SEGMENT_CAPACITY),
+    starts: [0, 1, 2].map(() => new Int32Array(ROWS)),
     names: NAME_ANCHORS.map(() => new Float32Array((NAME_REACH * 2 + 1) * 2)),
   }
 }
@@ -270,16 +273,25 @@ export function interval(state: FieldState) {
  * Marching squares over the depth for the levels 1 − k · interval, k = 0 … levels. Level 0 is the
  * shore and every fifth is an index contour; an intermediate one stops where, round the bare
  * singularity, it would come nearer than MIN_GAP to the next, so a cliff shows its index contours and no black band.
+ * After a probe that moved alone (`dirty`, at rest) only the rows of cells with a corner in its box are marched again:
+ * they are set back between the rows before them and the rows after, so every set holds what a whole pass would, in
+ * the same order.
  */
-function contour(state: FieldState) {
-  const { depth, major, minor, shore, stride } = state
+function contour(state: FieldState, dirty: number[] | null) {
+  const { depth, major, minor, shore, stride, starts } = state
+  const sets = [major, minor, shore]
   const step = interval(state)
   // Round a bare singularity the gap between levels near depth d is step · shore / d²: below this depth it is under MIN_GAP.
   const steepest = Math.sqrt(step * shoreRadius(state) / MIN_GAP)
-  major.count = minor.count = shore.count = major.dropped = minor.dropped = shore.dropped = 0
+  // A pass that had to drop segments is followed by a whole one: what it dropped is not there to set back.
+  const box = sets.some((set) => set.dropped) ? null : dirty
+  const [from, to] = box ? [Math.max(0, box[1] - 1), Math.min(ROWS - 2, box[3])] : [0, ROWS]
+  const after = sets.map((set, at) => set.data.slice(box ? starts[at][to + 1] * 4 : 0, box ? set.count * 4 : 0))
+  sets.forEach((set, at) => [set.count, set.dropped] = [box ? starts[at][from] : 0, 0])
   // Each cell spans `stride` grid points; at a stride of 2 the last column is left out, under the sheet's masked edge.
   const size = CELL * stride
-  for (let row = 0; row + stride < ROWS; row += stride) {
+  for (let row = from; row + stride < ROWS && row <= to; row += stride) {
+    sets.forEach((set, at) => starts[at][row] = set.count)
     const top = row * CELL
     for (let column = 0; column + stride < COLS; column += stride) {
       const index = row * COLS + column
@@ -329,6 +341,14 @@ function contour(state: FieldState) {
         }
       }
     }
+  }
+  for (const [at, set] of sets.entries()) {
+    const shift = set.count - starts[at][box ? to + 1 : ROWS - 1]
+    // The rows after the box would not fit after it: what a whole pass would drop is counted by a whole pass.
+    if (set.count * 4 + after[at].length > set.data.length) return contour(state, null)
+    set.data.set(after[at], set.count * 4)
+    set.count += after[at].length / 4
+    for (let row = box ? to + 1 : ROWS - 1; row < ROWS; row++) starts[at][row] += shift
   }
 }
 
@@ -509,7 +529,7 @@ function resample(state: FieldState, always: unknown) {
   // While the camera falls or climbs the ground is sampled at every other grid point: it lands sharp.
   state.stride = state.open % 1 ? 2 : 1
   sampleDepth(state, state.dirty ?? [0, 0, COLS - 1, ROWS - 1])
-  contour(state)
+  contour(state, state.dirty)
   if (state.selected < 0 && state.open < .2) NAME_ANCHORS.forEach((anchor, index) => traceName(state, { x: anchor.x + state.bodies[index].x - BODY_HOMES[index].x, y: anchor.y + state.bodies[index].y - BODY_HOMES[index].y }, state.names[index]))
 }
 
