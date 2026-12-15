@@ -201,6 +201,40 @@ test('a probe that moved alone re-samples only round itself, and leaves the grou
   // A whole re-sampling beside every probe frame: about 1.4 s locally under coverage, over 5 s on a slow CI runner.
 }, 60_000)
 
+test('a probe past the sheet, or at its edge over a name that runs past it, leaves everything as a whole re-sampling would', () => {
+  // A probe beyond the sheet has a box that holds no grid point, so no contour moves. A name's line can run past the
+  // sheet's edge, as Media's does at a Gravity Warp of .95 and 8 levels: a probe at the edge presses points of it that no
+  // grid point holds, and that name is traced again.
+  const inputs = { ...rest, warp: .95, levels: 8 }
+  const [alone, whole] = [createField(), createField()]
+  for (const field of [alone, whole]) {
+    field.pointerInside = true
+    field.pointer = { x: 188, y: 418 }
+    settleField(field, inputs, 0)
+  }
+  // Out past each edge and back twice, then down the left edge over the end of Media's line.
+  const path = [
+    ...Array.from({ length: 120 }, (_, step) => ({ x: 188 + Math.cos(step / 10) * 300, y: 418 + Math.sin(step / 10) * 520 })),
+    ...Array.from({ length: 60 }, (_, step) => ({ x: Math.sin(step / 6) * 6, y: 500 + step * 2 })),
+  ]
+  let off = 0
+  for (const [step, pointer] of path.entries()) {
+    for (const field of [alone, whole]) field.pointer = { ...pointer }
+    whole.sampled = ''
+    for (const field of [alone, whole]) stepField(field, inputs, step * FRAME_MS, FRAME_MS)
+    const box = alone.dirty
+    if (box && (box[0] > box[2] || box[1] > box[3])) off++
+    expect(alone.depth.every((depth, cell) => depth === whole.depth[cell]), `frame ${step}`).toBe(true)
+    for (const set of ['major', 'minor', 'shore'] as const) {
+      expect(alone[set].count, `${set}, frame ${step}`).toBe(whole[set].count)
+      expect(alone[set].data.subarray(0, alone[set].count * 4), `${set}, frame ${step}`).toEqual(whole[set].data.subarray(0, whole[set].count * 4))
+    }
+    expect(alone.names, `names, frame ${step}`).toEqual(whole.names)
+  }
+  expect(off).toBeGreaterThan(10)
+  // A whole re-sampling beside each of 180 frames: about a second locally, longer on a CI runner under coverage.
+}, 60_000)
+
 test('while a module still creeps home, a probe that moved alone has every name traced again, as a whole re-sampling would', () => {
   // A module let go of springs home, and its charge fades: for a while after the ground stops being keyed by them (to a
   // hundredth of a pixel) they still change in their last bits. A probe that moves alone then, far from every name, must

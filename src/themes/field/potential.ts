@@ -87,8 +87,12 @@ export type FieldState = {
   starts: Int32Array[]
   /** For each module, the level between two contours through its name's anchor, as a point every px of arc. */
   names: Float32Array[]
-  /** Every module's x, y and mass, to the bit, when the names were last traced. */
+  /** Every module's x, y and mass, to the bit, when the names were last traced or kept. */
   traced: string
+  /** The probe then, as x, y and mass. */
+  pressing: number[]
+  /** For each name, the box round every point its last tracing read the ground at: left, top, right, bottom. */
+  reached: Float64Array[]
 }
 
 export type FieldInputs = {
@@ -147,6 +151,8 @@ export function createField(): FieldState {
     starts: [0, 1, 2].map(() => new Int32Array(ROWS)),
     names: NAME_ANCHORS.map(() => new Float32Array((NAME_REACH * 2 + 1) * 2)),
     traced: '',
+    pressing: [0, 0, 0],
+    reached: NAME_ANCHORS.map(() => new Float64Array(4)),
   }
 }
 
@@ -281,6 +287,8 @@ export function interval(state: FieldState) {
  * the same order.
  */
 function contour(state: FieldState, dirty: number[] | null) {
+  // A probe off the sheet has a box that holds no grid point: no depth moved, so neither did a contour.
+  if (dirty && (dirty[0] > dirty[2] || dirty[1] > dirty[3])) return
   const { depth, major, minor, shore, stride, starts } = state
   const sets = [major, minor, shore]
   const step = interval(state)
@@ -360,10 +368,16 @@ function contour(state: FieldState, dirty: number[] | null) {
  * px of arc each way, reading left to right. A contour never crosses it, so a name set on it is never threaded
  * by a line; as the ground deepens or flattens, the name bends with it.
  */
-function traceName(state: FieldState, anchor: Vec, line: Float32Array) {
+function traceName(state: FieldState, anchor: Vec, line: Float32Array, reached: Float64Array) {
   const step = interval(state)
-  // Depth and its gradient on the ground at rest: names are only drawn before the viewer falls.
+  reached.set([Infinity, Infinity, -Infinity, -Infinity])
+  // Depth and its gradient on the ground at rest: names are only drawn before the viewer falls. `reached` keeps the box
+  // round every point read.
   const at = (x: number, y: number) => {
+    reached[0] = Math.min(reached[0], x)
+    reached[1] = Math.min(reached[1], y)
+    reached[2] = Math.max(reached[2], x)
+    reached[3] = Math.max(reached[3], y)
     const field = equivalentGradient(state, x, y)
     const scale = -HORIZON / (field.u * field.u)
     return [HORIZON / field.u, field.x * scale, field.y * scale]
@@ -534,26 +548,21 @@ function resample(state: FieldState, always: unknown) {
   sampleDepth(state, state.dirty ?? [0, 0, COLS - 1, ROWS - 1])
   contour(state, state.dirty)
   if (state.selected < 0 && state.open < .2) {
-    // A probe that moved alone, with every module where it was to the bit, bends only the names its box reaches: the line
-    // of any other runs over ground that is just as it was, so tracing it again would find every point where it is.
+    // A probe that moved alone, with every module where it was to the bit, bends only the names it reaches. A name is kept
+    // if neither the probe it was last traced or kept under nor this one comes within PROBE_REACH of any point its
+    // tracing read the ground at: those points are just as they were, so tracing it again would find every point where it is.
     const traced = state.bodies.flatMap((body) => [body.x, body.y, body.mass]).join()
-    const moved = traced !== state.traced
-    state.traced = traced
+    const probes = [state.pressing, [state.pointer.x, state.pointer.y, state.probeMass]]
+    const keep = state.dirty && traced === state.traced
     NAME_ANCHORS.forEach((anchor, index) => {
-      const at = { x: anchor.x + state.bodies[index].x - BODY_HOMES[index].x, y: anchor.y + state.bodies[index].y - BODY_HOMES[index].y }
-      if (!state.dirty || moved || reaches(state.dirty, state.names[index], at)) traceName(state, at, state.names[index])
+      const [left, top, right, bottom] = state.reached[index]
+      // A px past the reach, for the rounding of the probe's own test.
+      if (keep && !probes.some(([x, y, mass]) => mass && Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom)) < PROBE_REACH + 1)) return
+      traceName(state, { x: anchor.x + state.bodies[index].x - BODY_HOMES[index].x, y: anchor.y + state.bodies[index].y - BODY_HOMES[index].y }, state.names[index], state.reached[index])
     })
+    state.traced = traced
+    state.pressing = probes[1]
   }
-}
-
-/**
- * Whether a probe's box, in grid points, comes within 10 px of a name's anchor or of any point of its line: within that
- * the tracing may have settled through ground the probe has pressed.
- */
-function reaches([first, top, last, bottom]: number[], line: Float32Array, anchor: Vec) {
-  const near = (x: number, y: number) => x > first * CELL - 10 && x < last * CELL + 10 && y > top * CELL - 10 && y < bottom * CELL + 10
-  for (let point = 0; point < line.length; point += 2) if (near(line[point], line[point + 1])) return true
-  return near(anchor.x, anchor.y)
 }
 
 export function stepField(state: FieldState, inputs: FieldInputs, time: number, delta: number) {
