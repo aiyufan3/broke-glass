@@ -289,17 +289,10 @@ export function paintField(ctx: CanvasRenderingContext2D, state: FieldState, vie
     cache.floor = outline(state.shore)
   }
 
-  // The ground and its contours are laid into one layer when they are sampled again, and every frame lays that down in
-  // one piece. A frame where only the probe moved lays again only the cells round it.
-  const ratio = ctx.getTransform().a
-  const { width, height } = ctx.canvas
-  if (cache.layer?.width !== width || cache.layer.height !== height) [cache.layer, cache.layered] = [new OffscreenCanvas(width, height), []]
-  const { layer, layered } = cache
-  if (layered[0] !== state.version || layered[1] !== ratio) {
-    const box = layered[0] === state.version - 1 && layered[1] === ratio && state.dirty?.map((cell, at) => (cell + (at < 2 ? -1 : 1)) * CELL)
-    cache.layered = [state.version, ratio]
-    const sheet = layer.getContext('2d')!
-    sheet.setTransform(ratio, 0, 0, ratio, 0, 0)
+  // The intermediate contours give way as the viewer falls: on the floor's walls only the index contours stand.
+  const faint = .62 * Math.max(0, 1 - open * 2.5)
+  /** Lays the ground and its contours, the names' bands knocked out of them, and the floor. */
+  const lay = (sheet: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, box: number[] | null) => {
     sheet.save()
     if (box) {
       sheet.beginPath()
@@ -309,29 +302,46 @@ export function paintField(ctx: CanvasRenderingContext2D, state: FieldState, vie
     sheet.globalAlpha = 1
     paintRelief(sheet, state, cache)
     sheet.strokeStyle = SEPIA
-    // The intermediate contours give way as the viewer falls: on the floor's walls only the index contours stand.
-    const faint = .62 * Math.max(0, 1 - open * 2.5)
-    contours(state, cache, box || null, faint > 0).forEach((path, index) => {
+    contours(state, cache, box, faint > 0).forEach((path, index) => {
       const weight = index % 16
       sheet.lineWidth = (index < 16 ? 1 : 1.5) * (.35 + weight * .07)
       sheet.globalAlpha = (index < 16 ? faint : .8) * (.55 + weight * .03)
       if (sheet.globalAlpha) sheet.stroke(path)
     })
     // Under lettering the contours are knocked out: the ground is laid again across its band, as a map masks its names.
-    // It is part of the layer, so a still frame does not lay it again.
     if (home || landed) {
       sheet.clip(cache.knockout)
       sheet.globalAlpha = home || landed
       paintRelief(sheet, state, cache)
     }
     sheet.restore()
-    // The floor is filled to the shore, at the layer's own full alpha: its edge is a line, not the grid the ground was sampled on.
+    // The floor is filled to the shore, at full alpha: its edge is a line, not the grid the ground was sampled on.
     sheet.fillStyle = FLOOR
     sheet.fill(cache.floor, 'evenodd')
   }
-  // The layer is the canvas's own size: it is laid 1:1.
-  ctx.imageSmoothingEnabled = false
-  ctx.drawImage(layer, 0, 0, width / ratio, height / ratio)
+  const ratio = ctx.getTransform().a
+  const { width, height } = ctx.canvas
+  if (state.stride > 1) {
+    // In flight the ground is sampled again on every frame, so a layer would be laid once and copied once: the ground is
+    // laid straight onto the canvas instead, which anti-aliases the edges of the names' bands where the layer does not.
+    ctx.imageSmoothingEnabled = true
+    lay(ctx, null)
+  } else {
+    // At rest the ground is laid into one layer when it is sampled again, and every frame lays that down in one piece. A
+    // frame where only the probe moved lays again only the cells round it; a still frame lays nothing again.
+    if (cache.layer?.width !== width || cache.layer.height !== height) [cache.layer, cache.layered] = [new OffscreenCanvas(width, height), []]
+    const { layer, layered } = cache
+    if (layered[0] !== state.version || layered[1] !== ratio) {
+      const box = layered[0] === state.version - 1 && layered[1] === ratio && state.dirty?.map((cell, at) => (cell + (at < 2 ? -1 : 1)) * CELL)
+      cache.layered = [state.version, ratio]
+      const sheet = layer.getContext('2d')!
+      sheet.setTransform(ratio, 0, 0, ratio, 0, 0)
+      lay(sheet, box || null)
+    }
+    // The layer is the canvas's own size: it is laid 1:1.
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(layer, 0, 0, width / ratio, height / ratio)
+  }
   if (home) paintGrains(ctx, state, home)
   ctx.globalAlpha = 1
   ctx.strokeStyle = FLOOR
