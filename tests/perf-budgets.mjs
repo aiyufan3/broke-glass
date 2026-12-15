@@ -18,8 +18,8 @@ export const bundle = {
    * Largest single JavaScript file in dist/assets, which holds every engine. Measured 367,140 B; 429,438 B with
    * eight paradigms (2026-12-13), 562 B left; 429,980 B with FieldOS and WetwareOS redrawn (2026-12-14), 20 B left;
    * 427,633 B once Vite's unused modulepreload polyfill and three registry fields nothing read came out
-   * (2026-12-14), 2,367 B left; 428,775 B with the FieldOS fall laid straight onto its canvas and the probe's contours
-   * marched again only in its own rows (2026-12-15), 1,225 B left.
+   * (2026-12-14), 2,367 B left; 428,297 B with the FieldOS fall laid straight onto its canvas and the probe's contours
+   * marched again only in its own rows (2026-12-15), 1,703 B left.
    * A ninth needs a measured raise here, stated in this comment.
    */
   largestScriptBytes: 430_000,
@@ -61,8 +61,8 @@ export const throttled = {
    * relief, 66.6 with the relief redrawn whole on every such frame, 16.7 with only the probe's cells laid again. The
    * budget is the earlier commit's number, so FieldOS may not be slower there than the plate it replaced. On CI it
    * measured 33.4 on most runs and 50.0 on one (2026-12-14), on the budget itself: locally it took 2 vsyncs at x13 and
-   * up to 3 at x14 (41.7 to 49.9), 50.0 at x16. With the contours marched again only in the rows round the probe, and
-   * only the names it reaches traced again, it measures locally x14 33.3, x16 33.4, x18 and x20 50.0 (2026-12-15).
+   * up to 3 at x14 (41.7 to 49.9), 50.0 at x16. With the contours marched again only in the rows round the probe it
+   * measures locally x14 33.3, x16 49.9, x18 50.0 (2026-12-15).
    */
   probeMedianMs: 50,
   /**

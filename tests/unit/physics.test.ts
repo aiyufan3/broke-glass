@@ -194,17 +194,16 @@ test('a probe that moved alone re-samples only round itself, and leaves the grou
       expect(alone[set].count, `${set}, frame ${step}`).toBe(whole[set].count)
       expect(alone[set].data.subarray(0, alone[set].count * 4)).toEqual(whole[set].data.subarray(0, whole[set].count * 4))
     }
-    // The contours are marched again only in the rows round the probe, and a name only where the probe reaches it.
+    // The contours are marched again only in the rows round the probe; every name is traced again.
     expect(alone.names, `names, frame ${step}`).toEqual(whole.names)
   }
   expect(partial).toBeGreaterThan(80)
   // A whole re-sampling beside every probe frame: about 1.4 s locally under coverage, over 5 s on a slow CI runner.
 }, 60_000)
 
-test('a probe past the sheet, or at its edge over a name that runs past it, leaves everything as a whole re-sampling would', () => {
-  // A probe beyond the sheet has a box that holds no grid point, so no contour moves. A name's line can run past the
-  // sheet's edge, as Media's does at a Gravity Warp of .95 and 8 levels: a probe at the edge presses points of it that no
-  // grid point holds, and that name is traced again.
+test('a probe past the sheet, or at its edge, leaves everything as a whole re-sampling would', () => {
+  // A probe beyond the sheet has a box that holds no grid point, so no contour moves; at an edge its box is cut to the
+  // sheet. Media's line runs past the left edge at a Gravity Warp of .95 and 8 levels, so the walk ends down that edge.
   const inputs = { ...rest, warp: .95, levels: 8 }
   const [alone, whole] = [createField(), createField()]
   for (const field of [alone, whole]) {
@@ -212,7 +211,7 @@ test('a probe past the sheet, or at its edge over a name that runs past it, leav
     field.pointer = { x: 188, y: 418 }
     settleField(field, inputs, 0)
   }
-  // Out past each edge and back twice, then down the left edge over the end of Media's line.
+  // Out past each edge and back twice, then down the left edge.
   const path = [
     ...Array.from({ length: 120 }, (_, step) => ({ x: 188 + Math.cos(step / 10) * 300, y: 418 + Math.sin(step / 10) * 520 })),
     ...Array.from({ length: 60 }, (_, step) => ({ x: Math.sin(step / 6) * 6, y: 500 + step * 2 })),
@@ -233,34 +232,6 @@ test('a probe past the sheet, or at its edge over a name that runs past it, leav
   }
   expect(off).toBeGreaterThan(10)
   // A whole re-sampling beside each of 180 frames: about a second locally, longer on a CI runner under coverage.
-}, 60_000)
-
-test('while a module still creeps home, a probe that moved alone has every name traced again, as a whole re-sampling would', () => {
-  // A module let go of springs home, and its charge fades: for a while after the ground stops being keyed by them (to a
-  // hundredth of a pixel) they still change in their last bits. A probe that moves alone then, far from every name, must
-  // not leave a name where the module put it before.
-  const inputs = { ...rest, warp: 1 }
-  const [alone, whole] = [createField(), createField()]
-  for (const field of [alone, whole]) {
-    field.pointerInside = true
-    field.pointer = { x: 300, y: 700 }
-    settleField(field, inputs, 0)
-  }
-  let creeping = 0
-  for (let step = 0; step < 240; step++) {
-    const pointer = { x: 300 + Math.cos(step / 7) * 30, y: 700 + Math.sin(step / 7) * 30 }
-    for (const field of [alone, whole]) {
-      field.pointer = { ...pointer }
-      field.hover = step < 20 ? 1 : -1
-    }
-    whole.sampled = ''
-    const before = alone.bodies.map((body) => [body.x, body.y, body.mass].join())
-    for (const field of [alone, whole]) stepField(field, inputs, step * FRAME_MS, FRAME_MS)
-    if (alone.dirty && alone.bodies.some((body, index) => [body.x, body.y, body.mass].join() !== before[index])) creeping++
-    expect(alone.names, `frame ${step}`).toEqual(whole.names)
-  }
-  expect(creeping).toBeGreaterThan(10)
-  // A whole re-sampling beside each of 240 frames: about a second locally, longer on a CI runner under coverage.
 }, 60_000)
 
 test('in flight the ground is sampled at every other grid point, and landed it is exactly the still frame, at any frame rate', () => {
