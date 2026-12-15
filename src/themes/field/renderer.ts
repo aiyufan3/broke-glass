@@ -60,7 +60,7 @@ const caches = new WeakMap<FieldState, Cache>()
  * upper left, 45° high, on the funnel of the singularity alone: it is the one modelled form on the sheet, and the
  * craters are drawn by their contours' weight. Lit walls turn warm, less so the deeper they lie, so nothing low is ever
  * lighter than the plain; walls turned away turn violet; flat ground keeps the sheet's tint exactly. The floor is not
- * toned here: paintField fills it inside the shore once the layer is laid.
+ * toned here: paintField fills it inside the shore once the ground is laid.
  */
 function paintRelief(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, state: FieldState, cache: Cache) {
   const { relief, image } = cache

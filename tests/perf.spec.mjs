@@ -122,9 +122,9 @@ test('on a phone with a slow CPU, a moving probe lays the relief again only roun
 })
 
 test('on a phone with a slow CPU, the fall into a well is no slower than the plate it replaced', async ({ browser, baseURL }) => {
-  // Each frame of the fall samples, contours and shades the whole ground again, at every other grid point, and lays the
-  // layer anew: the costliest FieldOS frames. Measured from the tap until the fall reads 1.00 (open ≥ .995), short of
-  // the landing itself.
+  // Each frame of the fall samples, contours and shades the whole ground again, at every other grid point, and lays it
+  // straight onto the canvas: the costliest FieldOS frames. Measured from the tap until the fall reads 1.00 (open ≥ .995),
+  // short of the landing itself.
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true })
   const page = await context.newPage()
   await page.goto('./#field')
