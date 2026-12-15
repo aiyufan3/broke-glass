@@ -50,7 +50,11 @@ export const focus = {
 }
 
 export const throttled = {
-  /** CPU slowdown, on a 390 × 844 phone at dpr 3: the size a phone shows a specimen at. */
+  /**
+   * CPU slowdown, on a 390 × 844 phone at dpr 3: the size a phone shows a specimen at. Each budget below is a whole
+   * number of 60 Hz vsyncs, and each frame interval is read in whole vsyncs before its median is taken: the timestamps
+   * are coarsened, so 3 vsyncs read 50.0 or 50.1.
+   */
   rate: 4,
   /**
    * rAF median while the FieldOS probe moves, ms. Measured locally (2026-12-13): 49.9 at the commit before the shaded
