@@ -59,13 +59,15 @@ export const throttled = {
   probeMedianMs: 50,
   /**
    * rAF median while the camera falls into a well after a FieldOS module is selected, ms, from the tap until the fall
-   * reads 1.00 (open ≥ .995, short of the landing itself). CI runs like the local machine at 8x: the relief as first
-   * written measured 83.4 on the first CI run (GitHub Linux runner, 2026-12-14) and 83.3 locally at 8x. The plate it
-   * replaced measured 50.0 locally at 4x and 100.0 at 8x (over the 1400 ms after the tap), so on CI it would take about
-   * 100. In flight the ground is now sampled at every other grid point, its floor filled to the shore, and a dense
-   * screen's map laid at half resolution for the compositor to scale up. Locally, tap to 1.00: x4 16.7, x8 33.4,
-   * x12 50.0 (p95 33.3, 66.7, 167–200), against 33.4, 83.3 and 116.7 before. The budget is held at 50, half what the
-   * replaced plate would take on CI: one vsync above the 33 expected there.
+   * reads 1.00 (open ≥ .995, short of the landing itself). The relief as first written measured 83.4 on the first CI
+   * run (GitHub Linux runner, 2026-12-14) and 83.3 locally at 8x. The plate it replaced measured 50.0 locally at 4x and
+   * 100.0 at 8x (over the 1400 ms after the tap), so on CI it would take about 100. In flight the ground is sampled at
+   * every other grid point and its floor filled to the shore. With a dense screen's map then laid into a layer at half
+   * resolution it measured 50.0 and 50.1 on CI (2026-12-14), on the budget itself: locally that is x10 to x12 (x9 33.4,
+   * x13 66.7), and its slowest frame, the tap's, took 133.4 on CI as at x10 to x11 locally. Laid straight onto the
+   * canvas at one pixel to the CSS pixel, with no intermediate contour built once it is drawn at no weight, it measures
+   * locally x4 16.7, x8 33.3, x10 33.3, x11 33.4, x12 33.4 to 50.0, x13 50.0 (2026-12-14). The budget is held at 50,
+   * half what the replaced plate would take on CI.
    */
   fallMedianMs: 50,
 }

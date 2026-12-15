@@ -670,9 +670,9 @@ test('the FieldOS Telemetry section names its reading for assistive technology',
   await expect(page.getByRole('img', { name: /^Latency \d+\.\d ms$/ })).toBeVisible()
 })
 
-test('on a dense phone the FieldOS map falls at half its resolution with its floor laid, and lands at full resolution, filled to the shore', async ({ browser, baseURL }) => {
-  // Every frame of the fall lays the ground again: a dense screen's map is laid at half its resolution and the compositor
-  // scales it up. The floor is filled to its shore rather than shaded on the grid, in flight and at rest.
+test('on a dense phone the FieldOS map falls at one pixel to the CSS pixel with its floor laid, and lands at full resolution, filled to the shore', async ({ browser, baseURL }) => {
+  // Every frame of the fall lays the ground again: a dense screen's map is laid at one canvas pixel to the CSS pixel and
+  // the compositor scales it up. The floor is filled to its shore rather than shaded on the grid, in flight and at rest.
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true })
   try {
     const page = await context.newPage()
@@ -694,9 +694,11 @@ test('on a dense phone the FieldOS map falls at half its resolution with its flo
       document.querySelectorAll('.field-node')[2].click()
       requestAnimationFrame(tick)
     }))
+    // At rest a dense phone's map has 2 canvas pixels or more to the CSS pixel; in flight it has one.
+    expect(sharp).toBeGreaterThanOrEqual(2 * 377)
     const flying = frames.filter(({ fall }) => fall > .05 && fall < .95)
     expect(flying.length).toBeGreaterThan(3)
-    for (const { fall, width } of flying) expect(Math.abs(width * 2 - sharp), `canvas width at fall ${fall}`).toBeLessThanOrEqual(1)
+    for (const { fall, width } of flying) expect(width, `canvas width at fall ${fall}`).toBe(377)
     // The floor's ink, #161e26, in every frame of the fall.
     for (const { fall, pixel } of frames) expect(Math.max(...pixel.map((channel, at) => Math.abs(channel - [22, 30, 38][at]))), `floor at fall ${fall}`).toBeLessThanOrEqual(6)
     // The fall reads 1.00 for its last thousandths; once the camera rests on the floor the map is laid sharp again.
