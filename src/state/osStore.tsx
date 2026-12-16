@@ -4,6 +4,7 @@ import { channels, modules, nodes, sessionTime, tracks } from '../data/osData'
 import type { ModuleId } from '../data/osData'
 import { initialParams } from '../data/paradigms'
 import type { EngineParams, EngineSlot, ParadigmId } from '../data/paradigms'
+import type { Music } from '../audio/music'
 import { browserStorage, readParams, writeParams } from './persist'
 
 type LogLevel = 'info' | 'ok' | 'warn'
@@ -54,7 +55,8 @@ const initial: OSState = {
     trace: Array.from({ length: TRACE_LENGTH }, (_, index) => latencyAt(BOOT_FRAME - TRACE_LENGTH + 1 + index, 0, false)),
   },
   searchQuery: '',
-  mediaState: { isPlaying: false, trackIndex: 0, progress: 0, soundEnabled: false },
+  // Sound is on until the operator mutes it, as on any player: Play is heard.
+  mediaState: { isPlaying: false, trackIndex: 0, progress: 0, soundEnabled: true },
   paradigmParams: initialParams,
 }
 
@@ -65,11 +67,13 @@ export function createOSStore(storage: Storage | null = browserStorage()) {
   let logId = 0
   const listeners = new Set<() => void>()
   let audio: AudioContext | undefined
-  let oscillator: OscillatorNode | undefined
-  let gain: GainNode | undefined
+  /** The music, loaded with the first sound asked for: src/audio is kept out of the first script. */
+  let music: Music | undefined
   let started = false
   let observing = false
   let timer: number | undefined
+  /** When the playhead was last counted on: at a tick, or at a change made to the transport. */
+  let ticked = 0
 
   function commit(patch: Partial<OSState>) {
     state = { ...state, ...patch }
@@ -138,45 +142,48 @@ export function createOSStore(storage: Storage | null = browserStorage()) {
     }
   }
 
-  function applyAudio(media: Media) {
-    if (!audio || !oscillator || !gain) return
-    const track = tracks[media.trackIndex]
-    oscillator.type = track.wave
-    oscillator.frequency.setTargetAtTime(track.frequency, audio.currentTime, .09)
-    gain.gain.setTargetAtTime(media.soundEnabled && media.isPlaying ? .022 : 0, audio.currentTime, .06)
+  /**
+   * The audio output opens inside the gesture that asks for sound: a browser lets a page start audio
+   * only from a tap, a click or a key, and iOS only while the handler is still running.
+   */
+  function openAudio() {
+    if (audio) {
+      void audio.resume().catch(() => {})
+      return
+    }
+    // Sound that cannot start is turned off, so the button says what is heard, and pressing it again tries again.
+    const failed = () => {
+      audio = undefined
+      append('Sound could not start.', 'warn', 'command')
+      setMedia({ ...state.mediaState, soundEnabled: false })
+    }
+    try {
+      // On iOS the music plays as a player's does, through the ringer switch, not as an interface sound.
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+      if (session) session.type = 'playback'
+      const context = audio = new AudioContext({ latencyHint: 'playback' })
+      void context.resume().catch(() => {})
+      import('../audio/music').then(({ createMusic }) => {
+        if (audio !== context) return
+        music = createMusic(context, actions)
+        music.sync(state.mediaState)
+      }, () => {
+        if (audio !== context) return
+        void context.close()
+        failed()
+      })
+    } catch {
+      failed()
+    }
   }
 
   function setMedia(mediaState: Media) {
-    applyAudio(mediaState)
     commit({ mediaState })
+    // A change sets the playhead where it is now: no time from before it is counted on top.
+    ticked = performance.now()
+    if (mediaState.isPlaying && mediaState.soundEnabled) openAudio()
+    music?.sync(state.mediaState, true)
     syncTimer()
-  }
-
-  function toggleSound() {
-    const enabled = !state.mediaState.soundEnabled
-    if (enabled) {
-      if (!window.AudioContext) {
-        append('This browser does not support audio output.', 'warn', 'command')
-        return
-      }
-      try {
-        if (!audio) {
-          audio = new AudioContext()
-          oscillator = audio.createOscillator()
-          gain = audio.createGain()
-          gain.gain.value = 0
-          oscillator.connect(gain).connect(audio.destination)
-          oscillator.start()
-        }
-        void audio.resume().catch(() => {
-          if (state.mediaState.soundEnabled) setMedia({ ...state.mediaState, soundEnabled: false })
-        })
-      } catch {
-        append('Audio output is unavailable.', 'warn', 'command')
-        return
-      }
-    }
-    setMedia({ ...state.mediaState, soundEnabled: enabled })
   }
 
   function setTrack(trackIndex: number) {
@@ -197,23 +204,26 @@ export function createOSStore(storage: Storage | null = browserStorage()) {
         trackIndex = (trackIndex + 1) % tracks.length
       }
       media = { ...media, progress, trackIndex }
-      if (trackIndex !== state.mediaState.trackIndex) applyAudio(media)
     }
     commit({
       telemetryState: { ...telemetry, scanFrame, liveLatencyMs, trace: [...telemetry.trace.slice(1), liveLatencyMs] },
       mediaState: media,
     })
+    // The music keeps time by the audio clock; each tick it is checked against the core's, and follows a new track.
+    if (media.isPlaying) music?.sync(media)
   }
 
   function syncTimer() {
     const needed = started && (observing || state.mediaState.isPlaying)
     if (needed && timer === undefined) {
-      let last = performance.now()
+      ticked = performance.now()
       timer = window.setInterval(() => {
-        if (document.hidden) return
+        // Behind another tab the core rests, unless it is playing: then it keeps time, so the media keys act
+        // on the track that is heard.
+        if (document.hidden && !state.mediaState.isPlaying) return
         const now = performance.now()
-        tick((now - last) / 1000)
-        last = now
+        tick((now - ticked) / 1000)
+        ticked = now
       }, TICK_MS)
     } else if (!needed && timer !== undefined) {
       window.clearInterval(timer)
@@ -233,7 +243,7 @@ export function createOSStore(storage: Storage | null = browserStorage()) {
     setChannel,
     setSearch: (searchQuery: string) => commit({ searchQuery }),
     togglePlayback: () => setMedia({ ...state.mediaState, isPlaying: !state.mediaState.isPlaying }),
-    toggleSound,
+    toggleSound: () => setMedia({ ...state.mediaState, soundEnabled: !state.mediaState.soundEnabled }),
     setTrack,
     seek: (progress: number) => setMedia({ ...state.mediaState, progress: Math.max(0, Math.min(progress, tracks[state.mediaState.trackIndex].duration)) }),
     tune: (id: ParadigmId, slot: EngineSlot, value: number) => {
@@ -261,11 +271,10 @@ export function createOSStore(storage: Storage | null = browserStorage()) {
       return () => {
         started = false
         syncTimer()
-        oscillator?.stop()
+        music?.dispose()
         if (audio && audio.state !== 'closed') void audio.close()
         audio = undefined
-        oscillator = undefined
-        gain = undefined
+        music = undefined
       }
     },
   }

@@ -28,9 +28,9 @@ module.exports = {
     },
     {
       name: 'core-imports-presentation',
-      comment: 'The live core is a leaf: data and state know nothing about paradigms or chrome.',
+      comment: 'The live core is a leaf: data, state and audio know nothing about paradigms or chrome.',
       severity: 'error',
-      from: { path: '^src/(data|state)/' },
+      from: { path: '^src/(data|state|audio)/' },
       to: { path: '^src/(themes|components)/|^src/(App|main)\\.tsx$' },
     },
     {

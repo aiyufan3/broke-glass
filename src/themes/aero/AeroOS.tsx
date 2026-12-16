@@ -71,8 +71,9 @@ export default function AeroOS({ interactive }: ParadigmProps) {
     if (load[impulse.kind]) release(water, load[impulse.kind])
     invalidate()
   }, [water, impulse, invalidate])
-  // Each second of a playing track is a drop on the surface over the playhead.
-  useEffect(() => { if (beat) plunk(water, 50.5 + 276 * beat, .06) }, [water, beat])
+  // Each second of a playing track is a drop on the surface over the playhead. Behind another tab the core
+  // still keeps time, but the water is not stepped, so the drops would land all at once on return.
+  useEffect(() => { if (beat && !document.hidden) plunk(water, 50.5 + 276 * beat, .06) }, [water, beat])
 
   // Releasing an orb moves focus into its tool; sinking it returns focus to that orb.
   useToolFocus(host, active, interactive, { tool: '.aero-column', launchers: '.aero-orb' })

@@ -663,6 +663,201 @@ test('on a phone a finger scrubs the FieldOS Media ring round the floor, and the
   }
 })
 
+/**
+ * The music is synthesised in the page and reaches the speakers through one gain: a tap on it listens without changing
+ * what is heard. The handlers the page gives the lock screen and the media keys are kept, to be called as they would be.
+ */
+const tapMusic = (page) => page.addInitScript(() => {
+  const connect = AudioNode.prototype.connect
+  AudioNode.prototype.connect = function (target, ...rest) {
+    if (target instanceof AudioDestinationNode && this instanceof GainNode) window.speakers = this
+    return connect.call(this, target, ...rest)
+  }
+  const handle = MediaSession.prototype.setActionHandler
+  window.handlers = {}
+  MediaSession.prototype.setActionHandler = function (action, handler) {
+    window.handlers[action] = handler
+    return handle.call(this, action, handler)
+  }
+})
+
+/** The music's level over half a second, in dBFS. */
+const levelOf = (page) => () => page.evaluate(async () => {
+  const analyser = window.speakers.context.createAnalyser()
+  analyser.fftSize = 2048
+  window.speakers.connect(analyser)
+  const wave = new Float32Array(analyser.fftSize)
+  let sum = 0
+  for (let read = 0; read < 10; read++) {
+    await new Promise((done) => setTimeout(done, 50))
+    analyser.getFloatTimeDomainData(wave)
+    for (const value of wave) sum += value * value
+  }
+  window.speakers.disconnect(analyser)
+  return 10 * Math.log10(sum / (10 * wave.length) + 1e-15)
+})
+
+test('Media plays the core\'s music: Play is heard, Pause and Sound fall silent, and the system\'s media controls drive it', async ({ page }) => {
+  await tapMusic(page)
+  const loaded = []
+  page.on('request', (request) => { if (/\/(src\/audio\/music\.ts|assets\/music-[\w-]+\.js)$/.test(request.url())) loaded.push(request.url()) })
+  const level = levelOf(page)
+  const shown = () => page.evaluate(() => [navigator.mediaSession.metadata?.title, navigator.mediaSession.playbackState])
+  const seek = page.getByRole('slider', { name: 'Playback position' })
+  const sound = page.getByRole('button', { name: 'Sound' })
+
+  await page.goto('./#field')
+  await page.locator('.field-node').nth(3).click()
+  // Sound is on until it is muted, as on any player; the music is not in the first script, it loads with the first Play.
+  await expect(sound).toHaveAttribute('aria-pressed', 'true')
+  expect(loaded).toEqual([])
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => !!window.speakers)).toBe(true)
+  expect(loaded).toHaveLength(1)
+  await expect.poll(level, { message: 'heard on Play' }).toBeGreaterThan(-40)
+  await expect.poll(shown).toEqual(['SUB-HARMONIC DRIFT', 'playing'])
+
+  // Pause fades the music out, the room's tail with it, within a quarter of a second: the output is let go only after.
+  const tail = await page.evaluate(async () => {
+    const analyser = window.speakers.context.createAnalyser()
+    analyser.fftSize = 2048
+    window.speakers.connect(analyser)
+    const wave = new Float32Array(analyser.fftSize)
+    ;[...document.querySelectorAll('button')].find((button) => button.textContent === 'Pause').click()
+    const paused = performance.now()
+    await new Promise((done) => setTimeout(done, 150))
+    let sum = 0
+    let reads = 0
+    while (performance.now() - paused < 350) {
+      analyser.getFloatTimeDomainData(wave)
+      for (const value of wave) sum += value * value
+      reads++
+      await new Promise((done) => setTimeout(done, 40))
+    }
+    window.speakers.disconnect(analyser)
+    return 10 * Math.log10(sum / (reads * wave.length) + 1e-15)
+  })
+  expect(tail, 'dBFS from 150 to 350 ms after Pause').toBeLessThan(-50)
+  await expect.poll(level, { message: 'silent on Pause' }).toBeLessThan(-90)
+  await expect.poll(shown).toEqual(['SUB-HARMONIC DRIFT', 'paused'])
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(level, { message: 'heard again on Play' }).toBeGreaterThan(-40)
+  await sound.click()
+  await expect(sound).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(level, { message: 'silent with Sound off' }).toBeLessThan(-90)
+  await sound.click()
+  await expect.poll(level, { message: 'heard again with Sound on' }).toBeGreaterThan(-40)
+
+  // The lock screen, the notification and the media keys call these: they act on the core, and every view follows.
+  await page.evaluate(() => window.handlers.nexttrack())
+  await expect.poll(shown).toEqual(['XENO-SYNAPSE', 'playing'])
+  await page.evaluate(() => window.handlers.seekto({ action: 'seekto', seekTime: 40 }))
+  await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThanOrEqual(40)
+  await expect.poll(level, { message: 'heard after a seek' }).toBeGreaterThan(-40)
+  await page.evaluate(() => window.handlers.pause())
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect.poll(level, { message: 'silent on a pause from the system' }).toBeLessThan(-90)
+  await page.evaluate(() => window.handlers.play())
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await expect.poll(level, { message: 'heard on a play from the system' }).toBeGreaterThan(-40)
+
+  // Behind another tab the core keeps time while it plays, so the media keys act on the track that is heard.
+  const before = Number(await seek.inputValue())
+  await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }))
+  await page.waitForTimeout(1200)
+  const after = Number(await seek.inputValue())
+  expect(after - before, 'seconds the core kept behind another tab').toBeGreaterThan(.8)
+  expect(after - before, 'seconds the core kept behind another tab').toBeLessThan(2)
+  // Paused and played again from there, it goes on from where it was paused: the time spent paused is not counted.
+  await page.evaluate(() => window.handlers.pause())
+  await page.waitForTimeout(3000)
+  const paused = Number(await seek.inputValue())
+  await page.evaluate(() => window.handlers.play())
+  await page.waitForTimeout(500)
+  expect(Number(await seek.inputValue()) - paused, 'seconds counted across a pause behind another tab').toBeLessThan(1)
+  await page.evaluate(() => delete document.hidden)
+  await expect.poll(level, { message: 'heard after a pause behind another tab' }).toBeGreaterThan(-40)
+  expect(loaded).toHaveLength(1)
+})
+
+test('the music follows its output: paused by the system it pauses the core and plays again when the system resumes, and a stalled clock pauses it', async ({ page }) => {
+  // What iOS does to a page's audio output, played on Chromium's: the output is interrupted (the lock screen's pause,
+  // a call) and later resumed, or it claims to run while its clock stands still.
+  await tapMusic(page)
+  const level = levelOf(page)
+  const play = page.getByRole('button', { name: 'Play', exact: true })
+  const pause = page.getByRole('button', { name: 'Pause', exact: true })
+  await page.goto('./#field')
+  await page.locator('.field-node').nth(3).click()
+  await play.click()
+  await expect.poll(() => page.evaluate(() => !!window.speakers)).toBe(true)
+  await expect.poll(level).toBeGreaterThan(-40)
+  await page.evaluate(() => {
+    Object.defineProperty(window.speakers.context, 'state', { configurable: true, get: () => 'interrupted' })
+    window.speakers.context.dispatchEvent(new Event('statechange'))
+  })
+  await expect(play).toBeVisible()
+  await expect.poll(level, { message: 'silent while the system holds it' }).toBeLessThan(-90)
+  await page.evaluate(() => {
+    delete window.speakers.context.state
+    window.speakers.context.dispatchEvent(new Event('statechange'))
+  })
+  await expect(pause).toBeVisible()
+  await expect.poll(level, { message: 'heard when the system resumes it' }).toBeGreaterThan(-40)
+  // A clock that stands still for two seconds: the core pauses, and Play starts the output again.
+  await page.evaluate(() => {
+    const now = window.speakers.context.currentTime
+    Object.defineProperty(window.speakers.context, 'currentTime', { configurable: true, get: () => now })
+  })
+  await expect(play).toBeVisible({ timeout: 4000 })
+  await page.evaluate(() => delete window.speakers.context.currentTime)
+  await play.click()
+  await expect.poll(level, { message: 'heard again on Play' }).toBeGreaterThan(-40)
+})
+
+test('sound that cannot start is turned off and said once, and pressing Sound again tries again', async ({ browser, baseURL }) => {
+  // Web Audio switched off, as Lockdown Mode or a browser setting does: the constructor throws.
+  const context = await browser.newContext({ baseURL })
+  try {
+    const page = await context.newPage()
+    await page.addInitScript(() => { window.AudioContext = function () { throw new Error('Web Audio is off') } })
+    await page.goto('./#field')
+    await page.locator('.field-node').nth(3).click()
+    const sound = page.getByRole('button', { name: 'Sound' })
+    const seek = page.getByRole('slider', { name: 'Playback position' })
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(sound).toHaveAttribute('aria-pressed', 'false')
+    // Playing on without sound, a seek asks for nothing more.
+    await seek.fill('20')
+    await seek.fill('30')
+    await sound.click()
+    await expect(sound).toHaveAttribute('aria-pressed', 'false')
+    await page.keyboard.press('Control+k')
+    await expect(log(page)).toContainText('Sound could not start.')
+    expect((await log(page).innerText()).split('Sound could not start.').length - 1, 'warnings: the Play, then the Sound pressed again').toBe(2)
+  } finally {
+    await context.close()
+  }
+})
+
+base('music that cannot be loaded turns Sound off and says so', async ({ browser, baseURL }) => {
+  // A tab left open across a deploy asks for a build of the music that is gone. Outside the shared fixture: the
+  // browser reports the failed load on its console, as it should.
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'block' })
+  try {
+    const page = await context.newPage()
+    await page.route(/\/(src\/audio\/music\.ts|assets\/music-[\w-]+\.js)$/, (route) => route.fulfill({ status: 404, body: '' }))
+    await page.goto('./#field')
+    await page.locator('.field-node').nth(3).click()
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'false')
+    await page.keyboard.press('Control+k')
+    await expect(log(page)).toContainText('Sound could not start.')
+  } finally {
+    await context.close()
+  }
+})
+
 test('the FieldOS Telemetry section names its reading for assistive technology', async ({ page }) => {
   // The latency is lettered on the section as a spot height is; the drawing is an image named by the reading.
   await page.goto('./#field')
