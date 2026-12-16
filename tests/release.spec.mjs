@@ -1379,7 +1379,9 @@ test('a phone opens each plate as the specimen itself: no device around it, on i
     for (const orb of [0, 1]) {
       await page.locator('.infinity-orb').nth(orb).tap()
       await expect(page.locator('.infinity-room')).toBeVisible()
-      await page.waitForTimeout(600)
+      // Read once the orb has closed round the eye and the room has faded all the way in, however slowly
+      // the frames come.
+      await expect(page.locator('.infinity-room')).toHaveCSS('opacity', '1')
       expect(await stripContrast(page), `room ${orb}`).toBeGreaterThanOrEqual(4.5)
       await page.keyboard.press('Escape')
       await expect(page.locator('.infinity-room')).toHaveCount(0)
