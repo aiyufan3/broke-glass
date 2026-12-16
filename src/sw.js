@@ -1,7 +1,7 @@
 /* global CACHE, PRECACHE */
 // The offline shell. The build (vite.config.ts) prepends CACHE, named for this build, and PRECACHE,
-// the page and its scripts and styles, so every deploy installs as one new cache and the previous
-// one is dropped when it activates. Fonts and images are kept as they are first fetched.
+// the page, its scripts and styles and its Latin fonts, so every deploy installs as one new cache and
+// the previous one is dropped when it activates. Everything else is kept as it is first fetched.
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()))

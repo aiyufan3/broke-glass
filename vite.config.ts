@@ -38,7 +38,11 @@ export default defineConfig(({ mode }) => {
             const output = bundle[file]
             build.update(output.type === 'chunk' ? output.code : output.source)
           }
-          const precache = ['./', ...files.filter((file) => file !== 'index.html')]
+          // A first visit fetches its fonts before the worker controls the page, so they would never pass through
+          // it: the Latin faces every paradigm is set in go into the cache with the build, for a page opened
+          // offline. Fontsource names each file by its subset; latin-ext and the other scripts are left to the network.
+          const fonts = Object.keys(bundle).filter((file) => /-latin-(?!ext-)[^/]*\.woff2$/.test(file)).sort()
+          const precache = ['./', ...files.filter((file) => file !== 'index.html'), ...fonts]
           this.emitFile({
             type: 'asset',
             fileName: 'sw.js',

@@ -1658,3 +1658,27 @@ test('the static Pages document exposes a fetchable 1200 × 630 preview before J
   expect(vector.ok()).toBe(true)
   expect(await vector.text()).toContain('width="1200" height="630"')
 })
+
+test('the offline shell keeps every Latin face from the first visit, so a page opened offline is set in its own type', async ({ page }) => {
+  test.skip(process.env.PLAYWRIGHT_PREVIEW !== '1', 'the service worker is registered by the production bundle only')
+  await page.goto('./')
+  // A first visit fetches its fonts before the worker controls the page: offline, only what the worker cached
+  // for itself is there.
+  const cached = await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    const requests = await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).keys()))
+    return requests.flat().map((request) => request.url)
+  })
+  // Every face the stylesheets set Basic Latin in, whichever paradigm draws with it.
+  const latin = await page.evaluate(() => {
+    const covers = (range, code) => range.split(',').some((part) => {
+      const [from, to = from] = part.trim().replace(/^U\+/i, '').split('-').map((hex) => parseInt(hex, 16))
+      return from <= code && code <= to
+    })
+    return [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]
+      .filter((rule) => rule instanceof CSSFontFaceRule && covers(rule.style.getPropertyValue('unicode-range') || 'U+0-10FFFF', 0x41))
+      .map((rule) => new URL(/url\(["']?([^"')]+)/.exec(rule.style.getPropertyValue('src'))[1], sheet.href ?? location.href).href))
+  })
+  expect(latin.length, 'Latin faces in the stylesheets').toBeGreaterThan(0)
+  expect(latin.filter((url) => !cached.includes(url))).toEqual([])
+})
