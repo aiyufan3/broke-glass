@@ -295,6 +295,59 @@ button { cursor: pointer; }
 .specimen-strip__step button { min-width: 40px; font-size: 14px; }
 .focus-dna { scroll-margin-top: 0; }
 
+/* The lab as an app: the entry on the index and the sheet it opens, in the lab's own ink and type. */
+.install-entry {
+  display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; min-height: 44px;
+  color: var(--lab-bone); font: 500 11px/1 var(--lab-mono); letter-spacing: .16em; text-transform: uppercase;
+}
+.install-entry::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--lab-signal); box-shadow: 0 0 0 4px rgb(255 90 43 / .18);
+}
+.install-entry:hover { color: #fff; }
+.install-entry:focus-visible { outline: 1px solid var(--lab-bone); outline-offset: 4px; }
+
+.install-sheet {
+  width: min(100% - 32px, 440px); max-width: none; max-height: calc(100% - 32px); margin: auto; padding: 0;
+  color: var(--lab-bone); background: var(--lab-ink); border: 1px solid var(--lab-rule-strong);
+}
+.install-sheet::backdrop { background: rgb(5 5 6 / .76); }
+.install-sheet[open] { animation: install-in .26s cubic-bezier(.2, .8, .2, 1); }
+.install-card { display: grid; gap: 18px; padding: 24px 24px 20px; }
+.install-head { display: flex; align-items: center; gap: 14px; }
+.install-head img { border-radius: 12px; }
+.install-head .lab-kicker { margin: 0; }
+.install-head h2 { margin-top: 9px; font: 600 26px/1 var(--lab-display); letter-spacing: -.045em; }
+.install-gives { color: var(--lab-chalk); font-size: 14px; line-height: 1.5; }
+.install-steps { display: grid; gap: 12px; padding: 14px 0 0; border-top: 1px solid var(--lab-rule); counter-reset: install-step; }
+.install-steps li {
+  display: grid; grid-template-columns: 28px 1fr; align-items: baseline;
+  font-size: 14px; line-height: 1.5; counter-increment: install-step;
+}
+.install-steps li::before { content: counter(install-step, decimal-leading-zero); color: var(--lab-ash); font: 500 11px/1 var(--lab-mono); letter-spacing: .12em; }
+.install-steps b { font-weight: 600; }
+.install-steps svg { display: inline; width: 16px; height: 16px; margin: 0 1px; vertical-align: -3px; }
+.install-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 16px; border-top: 1px solid var(--lab-rule); }
+.install-actions button {
+  min-height: 44px; padding: 0 20px; border: 1px solid var(--lab-rule-strong);
+  color: var(--lab-chalk); font: 500 11px/1 var(--lab-mono); letter-spacing: .16em; text-transform: uppercase;
+}
+.install-actions button:hover { color: var(--lab-bone); border-color: var(--lab-ash); }
+.install-actions .install-go { color: var(--lab-ink); background: var(--lab-bone); border-color: var(--lab-bone); }
+.install-actions .install-go:hover { color: var(--lab-ink); background: #fff; }
+.install-actions button:focus-visible { outline: 1px solid var(--lab-bone); outline-offset: 3px; }
+
+/* On a phone the sheet rises from the bottom edge, clear of the home indicator. */
+@media (pointer: coarse) and (max-width: 720px) {
+  .install-sheet { width: 100%; max-height: 100%; margin: auto 0 0; border-width: 1px 0 0; }
+  .install-sheet[open] { animation-name: install-rise; }
+  .install-card { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .install-actions button { flex: 1; }
+}
+@keyframes install-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes install-rise { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .install-sheet[open] { animation: none; } }
+
 @media (max-width: 1100px) {
   .page-width { width: calc(100% - 56px); }
   .plates-scroll { margin-inline: -28px; padding-inline: 28px; overflow-x: auto; scrollbar-color: var(--lab-rule-strong) var(--lab-ink); scroll-snap-type: x proximity; }

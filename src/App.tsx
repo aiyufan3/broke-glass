@@ -1,5 +1,5 @@
 import { ArrowLeft, Maximize2, Minimize2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { CSSProperties } from 'react'
 import IPhoneFrame, { PHONE_HEIGHT, PHONE_WIDTH } from './components/IPhoneFrame'
@@ -21,6 +21,9 @@ import type { ParadigmId } from './data/paradigms'
 import { useOS, useOSActions, useOSSnapshot } from './state/osStore'
 import type { OSState } from './state/osStore'
 import { themes } from './themes'
+
+/** The lab as an app: loaded apart from the first script, and shown only where the browser can install it. */
+const Install = lazy(() => import('./components/Install'))
 
 const two = (value: number) => String(value).padStart(2, '0')
 const engineParameters = themes.reduce((total, theme) => total + theme.controls.length, 0)
@@ -419,6 +422,7 @@ export default function App() {
             <p className="lab-kicker">Speculative mobile OS benchmark</p>
             <h1>broke-<span>glass</span></h1>
             <p className="gallery-thesis">I dropped my glass. Taste decides: {themes.length} paradigms, 1 core.</p>
+            <Suspense fallback={null}><Install /></Suspense>
           </div>
           <dl className="gallery-index">
             <div><dt>Specimens</dt><dd>{two(themes.length)}</dd></div>

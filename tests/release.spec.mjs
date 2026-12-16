@@ -1877,3 +1877,101 @@ test('the offline shell keeps every Latin face from the first visit, so a page o
   expect(latin.length, 'Latin faces in the stylesheets').toBeGreaterThan(0)
   expect(latin.filter((url) => !cached.includes(url))).toEqual([])
 })
+test('where the browser offers to install, the index says what installing gives and hands the offer back to the browser', async ({ page }) => {
+  await page.goto('./')
+  const entry = page.getByRole('button', { name: 'Install the lab' })
+  await expect(page.locator('.plate[data-plate]')).toHaveCount(names.length)
+  // Headless Chromium never offers: until a browser does, nothing about installing is shown.
+  await expect(entry).toHaveCount(0)
+  // Chrome's offer as it reaches a page: a cancelable beforeinstallprompt with prompt() and userChoice. The page keeps
+  // it from the browser's own bar, to ask in its own sheet first.
+  const kept = await page.evaluate(() => {
+    const offer = new Event('beforeinstallprompt', { cancelable: true })
+    window.prompted = 0
+    offer.prompt = async () => { window.prompted++ }
+    offer.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' })
+    dispatchEvent(offer)
+    return offer.defaultPrevented
+  })
+  expect(kept).toBe(true)
+  await entry.click()
+  const sheet = page.getByRole('dialog', { name: 'Install broke-glass' })
+  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText('starts offline')
+  // Escape puts it away, and the entry that opened it has the focus again.
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(entry).toBeFocused()
+  await entry.click()
+  await sheet.getByRole('button', { name: 'Install', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(await page.evaluate(() => window.prompted)).toBe(1)
+  // An offer is good for one prompt: once it is used, the entry goes until the browser offers again.
+  await expect(entry).toHaveCount(0)
+})
+
+test('on an iPhone the lab offers itself once, back on the index after a plate, with the steps in Safari', async ({ browser, baseURL }) => {
+  const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+  const context = await browser.newContext({ baseURL, userAgent: iPhone, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
+  try {
+    const page = await context.newPage()
+    const sheet = page.getByRole('dialog', { name: 'Install broke-glass' })
+    const entry = page.getByRole('button', { name: 'Install the lab' })
+    const visit = async () => {
+      // The reader has the index in front of them, entry and all, before they open a plate.
+      await expect(entry).toBeVisible()
+      await page.locator('.plate[data-plate="field"]').tap()
+      await settledOn(page, /#field$/)
+      await page.getByRole('button', { name: 'Index', exact: true }).tap()
+      await expect(page).not.toHaveURL(/#/)
+      await expect(page.locator('.plate-ghost')).toHaveCount(0)
+    }
+    // It opens by itself about 1.3 s after the plate has gone home: shut for twice that is shut.
+    const staysShut = async () => {
+      await page.waitForTimeout(2600)
+      await expect(sheet).toBeHidden()
+    }
+    await page.goto('./')
+    // Not on arrival: the reader has not seen anything yet.
+    await staysShut()
+    await visit()
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toContainText('Add to Home Screen')
+    // A sheet on a phone: once it has risen, it stands on the bottom edge, the width of the screen.
+    await sheet.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+    const box = await sheet.boundingBox()
+    expect(Math.round(box.width)).toBe(390)
+    expect(Math.round(box.y + box.height)).toBe(844)
+    await sheet.getByRole('button', { name: 'Got it' }).tap()
+    await expect(sheet).toBeHidden()
+    // Answered once, it does not open by itself again, on this visit or the next; the entry still opens it.
+    await visit()
+    await staysShut()
+    await page.reload()
+    await visit()
+    await staysShut()
+    await entry.tap()
+    await expect(sheet).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('opened from the Home Screen the lab does not offer to install itself', async ({ browser, baseURL }) => {
+  const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+  const context = await browser.newContext({ baseURL, userAgent: iPhone, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  try {
+    const page = await context.newPage()
+    // Safari's own flag for a web app opened from the Home Screen.
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }))
+    await page.goto('./')
+    await page.locator('.plate[data-plate="field"]').tap()
+    await settledOn(page, /#field$/)
+    await page.getByRole('button', { name: 'Index', exact: true }).tap()
+    await page.waitForTimeout(1600)
+    await expect(page.getByRole('dialog', { name: 'Install broke-glass' })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Install the lab' })).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
