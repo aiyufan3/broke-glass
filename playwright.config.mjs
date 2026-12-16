@@ -12,11 +12,17 @@ export default defineConfig({
   // Pure-function suites run under Vitest (npm run test:unit); Playwright owns the browser.
   testIgnore: perf ? '**/unit/**' : ['**/unit/**', '**/perf.spec.mjs'],
   testMatch: perf ? 'perf.spec.mjs' : undefined,
+  // A `test.only` left in would run alone and pass: on CI it fails the run instead.
+  forbidOnly: !!process.env.CI,
   fullyParallel: false,
   use: {
     baseURL: process.env.SHOWCASE_URL || origin,
     viewport: { width: 1440, height: 980 },
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+    // A failed test leaves its last screen in test-results/, which CI uploads, and outside the performance
+    // budgets its trace as well: recording a trace costs the frames those budgets time.
+    screenshot: 'only-on-failure',
+    trace: perf ? 'off' : 'retain-on-failure',
   },
   webServer: process.env.SHOWCASE_URL ? undefined : {
     command: preview ? 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort' : 'npm run dev',
