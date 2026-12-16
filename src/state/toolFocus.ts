@@ -61,6 +61,9 @@ export function useToolFocus(host: RefObject<HTMLElement | null>, active: Module
       // the operator did not ask for, which would raise a keyboard on touch and swallow shortcuts.
       const usable = [...tool.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => !element.closest('[inert]'))
       const entry = usable.find((element) => element.matches('[data-os-command]')) ?? usable.find((element) => element.matches('button')) ?? usable[0]
+      // Laid out before it is focused, as a prompt that takes the focus does (useCommandLine's takeFocus): WebKit
+      // scrolls to a field focused before its first layout, whatever preventScroll says.
+      entry?.getBoundingClientRect()
       entry?.focus({ preventScroll: true })
       return
     }

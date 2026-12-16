@@ -329,8 +329,12 @@ export function useCommandLine() {
   }
   /**
    * For a prompt that takes the focus as it mounts, in place of autoFocus: focusing never scrolls the
-   * page to it, so a paradigm that mounts with its console open does not carry the page away.
+   * page to it, so a paradigm that mounts with its console open does not carry the page away. The prompt
+   * is laid out first: WebKit scrolls to a field focused before its first layout, whatever preventScroll says.
    */
-  const takeFocus = useCallback((input: HTMLInputElement | null) => { input?.focus({ preventScroll: true }) }, [])
+  const takeFocus = useCallback((input: HTMLInputElement | null) => {
+    input?.getBoundingClientRect()
+    input?.focus({ preventScroll: true })
+  }, [])
   return { onKeyDown, onInput: resetHistory, resetHistory, takeFocus }
 }
