@@ -378,7 +378,7 @@ export default function App() {
       if (theme) {
         event.preventDefault()
         // Focus in the specimen stays in it: its frame outlives the switch, the paradigm inside does not.
-        if (target instanceof Element) target.closest<HTMLElement>('.bare-stage,.iphone-screen,.native-surface')?.focus({ preventScroll: true })
+        if (theme.id !== selected && target instanceof Element) target.closest<HTMLElement>('.bare-stage,.iphone-screen,.native-surface')?.focus({ preventScroll: true })
         navigate(theme.id, false)
       }
     }

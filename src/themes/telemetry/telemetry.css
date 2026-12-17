@@ -132,7 +132,7 @@
 .tel-keys { display: flex; align-items: stretch; justify-content: space-between; }
 .tel-controls { display: flex; align-items: stretch; width: max-content; border: 1px solid var(--tel-ink); }
 .tel-controls button, .tel-stress { min-height: 28px; padding: 2px 9px; font-weight: 720; text-transform: uppercase; }
-.tel-controls button { border-right: 1px solid var(--tel-ink); }
+.tel-controls button { min-width: 31px; border-right: 1px solid var(--tel-ink); }
 .tel-controls button:last-child { border-right: 0; }
 .tel-stress { border: 1px solid var(--tel-ink); }
 .tel-controls button[aria-pressed="true"] { color: #fff; background: var(--tel-blue); }

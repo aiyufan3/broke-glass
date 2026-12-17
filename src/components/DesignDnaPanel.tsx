@@ -77,7 +77,8 @@ export default function DesignDnaPanel({ id, onSwitch, titleRef }: {
     <section className="dna-block">
       <h2>Live engine <button type="button" className="dna-reset" onClick={() => actions.reset(id)}><RotateCcw size={11} aria-hidden="true" />Reset</button></h2>
       <div className="dna-faders">
-        {spec.controls.map((control, index) => <label className="dna-fader" key={control.label}>
+        {/* Keyed by place: every paradigm has three, so a switch from a fader keeps the focus on the fader in its place. */}
+        {spec.controls.map((control, index) => <label className="dna-fader" key={index}>
           <span className="dna-fader__head"><b>{control.label}</b><output>{values[index]}{'unit' in control ? control.unit : ''}</output></span>
           <input type="range" aria-label={control.label} min={control.min} max={control.max} value={values[index]}
             onChange={(event) => actions.tune(id, index as EngineSlot, +event.currentTarget.value)}

@@ -46,12 +46,17 @@ describe('FieldOS · potential', () => {
     settleField(field, rest, 0)
     expect(field.bodies[1]).toMatchObject({ x: 300, y: 620, charge: 1 })
     expect(field.bodies[0]).toMatchObject(BODY_HOMES[0])
-    // Held over the singularity itself, it rests on the wall on its own side, as a stepped drag does.
+    // Held over the singularity itself, it rests on the funnel's wall, on the side it came from: where a stepped drag
+    // holds it, which one more step leaves where it is.
     field.dragTarget = { ...FIELD_CORE }
     settleField(field, rest, 0)
-    const held = Math.hypot(field.bodies[1].x - FIELD_CORE.x, field.bodies[1].y - FIELD_CORE.y)
+    const [x, y] = [field.bodies[1].x, field.bodies[1].y]
+    expect(Math.hypot(x - FIELD_CORE.x, y - FIELD_CORE.y)).toBeGreaterThan(SHORE)
+    expect(Math.sign(y - FIELD_CORE.y)).toBe(Math.sign(620 - FIELD_CORE.y))
+    expect((x - FIELD_CORE.x) / (y - FIELD_CORE.y)).toBeCloseTo((300 - FIELD_CORE.x) / (620 - FIELD_CORE.y), 6)
     stepField(field, rest, 0, 4)
-    expect(held).toBeCloseTo(Math.hypot(field.bodies[1].x - FIELD_CORE.x, field.bodies[1].y - FIELD_CORE.y), 1)
+    expect(field.bodies[1].x).toBeCloseTo(x, 4)
+    expect(field.bodies[1].y).toBeCloseTo(y, 4)
     // Let go, it is home again.
     field.drag = -1
     settleField(field, rest, 0)

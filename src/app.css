@@ -288,7 +288,7 @@ button { cursor: pointer; }
 /* A specimen is handled, not read: a drag on its ground or a finger held on a control selects no text and opens no
    callout, in the device, in fullscreen and on a phone. Its console log and its fields still select. */
 :is(.iphone, .native-viewport, .bare-stage) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-:is(.iphone, .native-viewport, .bare-stage) :is([role="log"], input, textarea) { -webkit-user-select: text; user-select: text; }
+:is(.iphone, .native-viewport, .bare-stage) :is([role="log"], input, textarea, .specimen-fault) { -webkit-user-select: text; user-select: text; }
 
 .specimen-strip {
   position: absolute; z-index: 10; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
@@ -400,8 +400,8 @@ button { cursor: pointer; }
   .plates-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .plate { padding: 0 8px 14px; border-bottom: 1px solid var(--lab-rule); }
 }
-/* A phone on its side: the masthead tightens and the plates stand in one row, within the height of the screen. */
-@media (max-width: 720px) and (orientation: landscape) and (max-height: 500px) {
+/* A phone on its side, however wide: the masthead tightens and the plates stand in one row, within the height of the screen. */
+@media (max-width: 1100px) and (orientation: landscape) and (max-height: 500px) {
   .gallery { min-height: 0; padding-block: 12px 20px; }
   .gallery-head { grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding-bottom: 12px; }
   .gallery-head h1 { margin: 6px 0 10px; font-size: clamp(34px, 7vw, 52px); }
@@ -415,8 +415,14 @@ button { cursor: pointer; }
   .dna-fader input { appearance: auto; }
   .dna-fader__scale { border-top: 1px solid CanvasText; }
   :is(.dna-switch, .lab-views) button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* Focused as well as pressed, it shows both: a double ring outside. */
+  :is(.dna-switch, .lab-views) button[aria-pressed="true"]:focus-visible { outline-style: double; outline-width: 4px; outline-offset: 2px; }
   .plate-raster { background: Canvas; }
 }
+/* Firefox draws a slider itself only when no part of it is styled, and every part here is: in forced colours its track
+   and thumb are drawn in the system's colours instead. Kept apart from the WebKit rules, which it would invalidate. */
+@media (forced-colors: active) { input[type="range"]::-moz-range-track { background: CanvasText !important; } }
+@media (forced-colors: active) { input[type="range"]::-moz-range-thumb { background: Highlight !important; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }

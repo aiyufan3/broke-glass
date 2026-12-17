@@ -427,15 +427,18 @@ export function createMusic(context: AudioContext, controls: Controls): Music {
       return
     }
     const now = context.currentTime
-    if (now !== clock) {
-      clock = now
-      moved = performance.now()
-    } else if (running && !exact && performance.now() - moved > 2000) {
-      // The audio clock has stopped while the output claims to run (iOS, back from the background). The core
-      // pauses, so the views say what is heard and Play starts the output again.
-      controls.togglePlayback()
+    if (now === clock && running && !exact) {
+      // The audio clock stands still while the output claims to run: nothing is scheduled against a clock that does not
+      // move. iOS, back from the background, can leave it so; a machine under load can stall it for a while. Every two
+      // seconds of it, the output is let go and taken again, as a Pause and a Play would, and the transport plays on.
+      if (performance.now() - moved > 2000) {
+        moved = performance.now()
+        void context.suspend().then(() => context.resume()).catch(() => {})
+      }
       return
     }
+    clock = now
+    moved = performance.now()
     const time = starts[transport.trackIndex] + transport.progress
     if (running) {
       const apart = ((now - origin - time) % cycle + cycle) % cycle
