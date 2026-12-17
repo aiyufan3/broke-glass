@@ -36,6 +36,17 @@
       addEventListener('appinstalled', () => { window.installOffer = undefined })
       // Opened on a plate: back on the index, that is a plate seen.
       window.installSeen = location.hash !== ''
+      // iOS zooms into a field set under 16 px and leaves the page zoomed when the keyboard goes. The page is held at its
+      // scale from the touch that reaches for a field until the field is left: a reader who pinches elsewhere still
+      // zooms, in Safari and in an app's own web view alike. Every other browser keeps the viewport as it is.
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+        const viewport = document.querySelector('meta[name="viewport"]')
+        const free = viewport.content
+        addEventListener('touchstart', (event) => {
+          if (event.target.closest?.('input:not([type=range]), textarea')) viewport.content = free + ', maximum-scale=1'
+        }, { capture: true, passive: true })
+        addEventListener('focusout', () => { viewport.content = free }, true)
+      }
     </script>
   </head>
   <body>

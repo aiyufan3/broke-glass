@@ -55,7 +55,7 @@
 }
 .field-word[aria-pressed="true"] { color: var(--field-probe); }
 .field-word:is(p, :disabled) { color: var(--field-dim); }
-.field-word:hover:enabled { text-decoration: underline 1px; text-underline-offset: 4px; }
+@media (hover: hover) { .field-word:hover:enabled { text-decoration: underline 1px; text-underline-offset: 4px; } }
 
 .field-log, .field-results { width: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: #3e505b transparent; }
 .field-log { flex: 1; min-height: 0; font: 10px/1.45 var(--field-mono); text-align: left; }

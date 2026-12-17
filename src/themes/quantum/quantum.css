@@ -38,11 +38,13 @@
 .quantum-core strong { font-size: 19px; font-weight: 320; }
 .quantum-coordinate small, .quantum-core small { color: var(--q-ash); font: 9px/1 var(--q-mono); letter-spacing: .05em; }
 .quantum-coordinate > span, .quantum-core > span { margin-bottom: 6px; color: #d9e3eb; font: 10px/1 var(--q-mono); }
-.quantum-coordinate:is(:hover, [aria-pressed="true"]):enabled { --q-corner: var(--q-white); background: var(--q-brackets); }
-.quantum-core:is(:hover, :focus-visible):enabled strong,
-.quantum-coordinate:is(:hover, :focus-visible, [aria-pressed="true"]):enabled strong,
+.quantum-coordinate[aria-pressed="true"]:enabled { --q-corner: var(--q-white); background: var(--q-brackets); }
+@media (hover: hover) { .quantum-coordinate:hover:enabled { --q-corner: var(--q-white); background: var(--q-brackets); } }
+.quantum-core:focus-visible:enabled strong,
+.quantum-coordinate:is(:focus-visible, [aria-pressed="true"]):enabled strong,
 .quantum-workspace h3,
 .quantum-actions button[aria-pressed="true"] { text-shadow: var(--q-split); }
+@media (hover: hover) { .quantum-core:hover:enabled strong, .quantum-coordinate:hover:enabled strong { text-shadow: var(--q-split); } }
 .quantum-os[data-active] :is(.quantum-coordinate, .quantum-core) { opacity: 0; pointer-events: none; }
 
 .quantum-command { position: absolute; left: 26px; right: 26px; bottom: 50px; display: flex; align-items: center; gap: 7px; font: 12px var(--q-mono); }
@@ -60,7 +62,7 @@
 .quantum-workspace > i:nth-child(4) { bottom: -7px; right: -4px; }
 .quantum-workspace > small { display: block; color: var(--q-ash); font: 9px/1 var(--q-mono); letter-spacing: .16em; text-transform: uppercase; }
 .quantum-workspace h3 { margin-top: 9px; font-size: 29px; font-weight: 290; line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
-.quantum-release { position: absolute; left: 15px; bottom: 4px; min-height: 30px; padding-inline: 6px; margin-left: -6px; color: #b5e5eb; font: 11px var(--q-mono); }
+.quantum-release { position: absolute; left: 15px; bottom: 4px; min-height: 31px; padding-inline: 6px; margin-left: -6px; color: #b5e5eb; font: 11px var(--q-mono); }
 
 .quantum-log, .quantum-hits {
   position: absolute; left: 15px; right: 15px; display: grid; align-content: start; padding-bottom: 20px; overflow: auto;
@@ -72,7 +74,7 @@
 .quantum-log p[data-level="warn"] { color: #ffabb9; }
 .quantum-log b, .quantum-result strong { color: var(--q-white); font-weight: 500; }
 .quantum-quick { position: absolute; left: 9px; right: 15px; bottom: 38px; display: flex; gap: 2px; }
-.quantum-quick button { min-height: 30px; padding-inline: 6px; color: #b7c6cd; font: 11px var(--q-mono); }
+.quantum-quick button { min-height: 31px; padding-inline: 6px; color: #b7c6cd; font: 11px var(--q-mono); }
 .quantum-quick button::before { content: "+"; color: var(--q-cyan); }
 
 .quantum-telemetry { position: absolute; left: 15px; right: 15px; display: grid; gap: 5px; }
@@ -80,7 +82,7 @@
 .quantum-telemetry > p span { margin-left: 6px; color: var(--q-ash); font-size: 14px; letter-spacing: 0; }
 .quantum-telemetry small, .quantum-empty { color: var(--q-ash); font: 9px/1.2 var(--q-mono); letter-spacing: .08em; }
 .quantum-actions { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -6px; }
-.quantum-actions button { min-height: 30px; padding-inline: 6px; color: #c4d2de; font: 10px var(--q-mono); }
+.quantum-actions button { min-height: 31px; padding-inline: 6px; color: #c4d2de; font: 10px var(--q-mono); }
 .quantum-actions button[aria-pressed="true"] { color: var(--q-white); }
 .quantum-actions button[aria-pressed="true"]::before { content: "["; }
 .quantum-actions button[aria-pressed="true"]::after { content: "]"; }
@@ -105,3 +107,5 @@
 .quantum-media input::-moz-range-track { height: 1px; background: #8a939d; }
 .quantum-media input::-webkit-slider-thumb { appearance: none; width: 1px; height: 15px; margin-top: -7px; border: 0; border-radius: 0; background: var(--q-white); box-shadow: -3px 0 var(--q-red), 3px 0 var(--q-cyan); }
 .quantum-media input::-moz-range-thumb { width: 1px; height: 15px; border: 0; border-radius: 0; background: var(--q-white); box-shadow: -3px 0 var(--q-red), 3px 0 var(--q-cyan); }
+/* Forced colours drop the drawn track and thumb: the system draws the slider. */
+@media (forced-colors: active) { .quantum-media input { appearance: auto; } }

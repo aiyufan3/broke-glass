@@ -440,6 +440,16 @@ function stepGrains(state: FieldState, drift: number, seconds: number) {
   }
 }
 
+/** Where a dragged crater is held: under the finger, or on the funnel's wall, on the line from the singularity to the finger. */
+function heldAt(state: FieldState, body: Body): Vec {
+  const target = state.dragTarget
+  const reach = Math.hypot(target.x - CORE.x, target.y - CORE.y)
+  if (reach >= WALL) return target
+  const [dx, dy] = reach ? [target.x - CORE.x, target.y - CORE.y] : [body.x - CORE.x, body.y - CORE.y]
+  const out = WALL / Math.hypot(dx, dy)
+  return { x: CORE.x + dx * out, y: CORE.y + dy * out }
+}
+
 function stepBodies(state: FieldState, inputs: FieldInputs, seconds: number) {
   const { bodies } = state
   const excite = 1 - Math.exp(-seconds / .11)
@@ -449,14 +459,8 @@ function stepBodies(state: FieldState, inputs: FieldInputs, seconds: number) {
   })
   bodies.forEach((body, index) => {
     const dragged = index === state.drag
-    let target = dragged ? state.dragTarget : index === state.selected ? CORE : body.home
-    const reach = Math.hypot(target.x - CORE.x, target.y - CORE.y)
-    if (dragged && reach < WALL) {
-      // Dragged at the funnel, a crater stops on its wall, on the line from the singularity to the finger.
-      const [dx, dy] = reach ? [target.x - CORE.x, target.y - CORE.y] : [body.x - CORE.x, body.y - CORE.y]
-      const out = WALL / Math.hypot(dx, dy)
-      target = { x: CORE.x + dx * out, y: CORE.y + dy * out }
-    }
+    // Dragged at the funnel, a crater stops on its wall.
+    const target = dragged ? heldAt(state, body) : index === state.selected ? CORE : body.home
     const stiffness = dragged ? 320 : 118
     const damping = dragged ? 27 : 13.5
     let ax = stiffness * (target.x - body.x) - damping * body.vx
@@ -571,12 +575,13 @@ export function settleField(state: FieldState, inputs: FieldInputs, time: number
   state.ripples = []
   placeCamera(state)
   state.bodies.forEach((body, index) => {
-    const target = index === state.selected ? CORE : body.home
+    // A crater the reader holds stays in their hand in a still frame: reduced motion stills the field, not the reader.
+    const target = index === state.drag ? heldAt(state, body) : index === state.selected ? CORE : body.home
     body.x = target.x
     body.y = target.y
     body.vx = 0
     body.vy = 0
-    body.charge = state.selected < 0 && index === state.hover ? 1 : 0
+    body.charge = state.selected < 0 && (index === state.drag || index === state.hover) ? 1 : 0
   })
   loadMasses(state, inputs, time)
   for (const grain of state.grains) Object.assign(grain, grain.seed)

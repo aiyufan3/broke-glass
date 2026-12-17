@@ -38,6 +38,31 @@ describe('FieldOS · potential', () => {
   const rest: FieldInputs = { warp: .58, levels: 30, drift: 0, stress: false, selected: -1 }
   const segments = (field: ReturnType<typeof createField>) => [field.major, field.minor, field.shore]
 
+  test('a still frame keeps a crater the reader holds in their hand, stopped on the funnel wall when held at the singularity', () => {
+    // Under reduced motion only still frames are drawn: the drag must show in one, or it gives no feedback at all.
+    const field = createField()
+    field.drag = 1
+    field.dragTarget = { x: 300, y: 620 }
+    settleField(field, rest, 0)
+    expect(field.bodies[1]).toMatchObject({ x: 300, y: 620, charge: 1 })
+    expect(field.bodies[0]).toMatchObject(BODY_HOMES[0])
+    // Held over the singularity itself, it rests on the funnel's wall, on the side it came from: where a stepped drag
+    // holds it, which one more step leaves where it is.
+    field.dragTarget = { ...FIELD_CORE }
+    settleField(field, rest, 0)
+    const [x, y] = [field.bodies[1].x, field.bodies[1].y]
+    expect(Math.hypot(x - FIELD_CORE.x, y - FIELD_CORE.y)).toBeGreaterThan(SHORE)
+    expect(Math.sign(y - FIELD_CORE.y)).toBe(Math.sign(620 - FIELD_CORE.y))
+    expect((x - FIELD_CORE.x) / (y - FIELD_CORE.y)).toBeCloseTo((300 - FIELD_CORE.x) / (620 - FIELD_CORE.y), 6)
+    stepField(field, rest, 0, 4)
+    expect(field.bodies[1].x).toBeCloseTo(x, 4)
+    expect(field.bodies[1].y).toBeCloseTo(y, 4)
+    // Let go, it is home again.
+    field.drag = -1
+    settleField(field, rest, 0)
+    expect(field.bodies[1]).toMatchObject({ ...BODY_HOMES[1], charge: 0 })
+  })
+
   test('falling into a well opens a level floor under the tool: the shore widens to the rim and no contour crosses the floor', () => {
     const field = createField()
     settleField(field, { ...rest, selected: 1 }, 0)

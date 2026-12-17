@@ -19,7 +19,9 @@ export const bundle = {
    * eight paradigms (2026-12-13), 562 B left; 429,980 B with FieldOS and WetwareOS redrawn (2026-12-14), 20 B left;
    * 427,633 B once Vite's unused modulepreload polyfill and three registry fields nothing read came out
    * (2026-12-14), 2,367 B left; 428,297 B with the FieldOS fall laid straight onto its canvas and the probe's contours
-   * marched again only in its own rows (2026-12-15), 1,703 B left.
+   * marched again only in its own rows (2026-12-15), 1,703 B left; 429,882 B with the music and the install sheet
+   * (2026-12-16), 118 B left; 428,514 B once Vite's preload helper became the import itself, and 429,772 B with the
+   * cross-device fixes (2026-12-17), 228 B left.
    * A ninth needs a measured raise here, stated in this comment.
    */
   largestScriptBytes: 430_000,

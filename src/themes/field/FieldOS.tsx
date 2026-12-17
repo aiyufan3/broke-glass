@@ -128,6 +128,7 @@ export default function FieldOS({ interactive }: ParadigmProps) {
         gesture.current = { origin, grab: { x: body.x - origin.x, y: body.y - origin.y }, moved: false }
         field.dragTarget = { x: body.x, y: body.y }
         field.drag = index
+        invalidate()
       }}
       onPointerMove={(event) => {
         const held = gesture.current
@@ -138,9 +139,11 @@ export default function FieldOS({ interactive }: ParadigmProps) {
           x: Math.min(DRAG_BOUNDS.right, Math.max(DRAG_BOUNDS.left, point.x + held.grab.x)),
           y: Math.min(DRAG_BOUNDS.bottom, Math.max(DRAG_BOUNDS.top, point.y + held.grab.y)),
         }
+        // Under reduced motion only still frames are drawn: each move draws one, with the crater where it is held.
+        invalidate()
       }}
-      onPointerUp={() => { field.drag = -1 }}
-      onPointerCancel={() => { gesture.current = null; field.drag = -1 }}
+      onPointerUp={() => { field.drag = -1; invalidate() }}
+      onPointerCancel={() => { gesture.current = null; field.drag = -1; invalidate() }}
       onClick={(event) => {
         // Keyboard activation reports detail 0; a pointer click only selects when it was not a drag.
         if (!event.detail || !gesture.current?.moved) select(module.id)

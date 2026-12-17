@@ -13,10 +13,10 @@
     "typescript",
     "mobile-ui"
   ],
-  "homepage": "https://aiyufan3.github.io/broke-glass/",
+  "homepage": "https://rockaneroll.github.io/broke-glass/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/aiyufan3/broke-glass.git"
+    "url": "git+https://github.com/rockaneroll/broke-glass.git"
   },
   "license": "MIT",
   "type": "module",

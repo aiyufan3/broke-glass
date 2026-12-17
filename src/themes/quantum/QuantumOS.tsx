@@ -4,7 +4,7 @@ import { modules, nodes as specimens, searchNodes, system, tracks } from '../../
 import type { ParadigmProps } from '../../data/paradigms'
 import { surface, useFrameLoop } from '../../state/frameLoop'
 import { useCommandLine, useOS, useOSActions, useOSSnapshot } from '../../state/osStore'
-import { useToolFocus } from '../../state/toolFocus'
+import { byFinger, focusInView, useToolFocus } from '../../state/toolFocus'
 import type { ConsoleLog, OSState } from '../../state/osStore'
 import QuantumTools from './QuantumTools'
 import { COORDINATES, CORE, SURFACE, createCloud, encodeBits, kick, settleCloud, stepCloud } from './cloud'
@@ -107,8 +107,15 @@ export default function QuantumOS({ interactive }: ParadigmProps) {
 
   // Declared before the prompt effect: for the console, the prompt below the workspace takes focus last.
   useToolFocus(host, active, interactive, { tool: '.quantum-workspace', launchers: '.quantum-coordinate' })
+  // Opened from a key or a mouse, the console's prompt takes the focus and comes into view if it is under the fold;
+  // with the console already open as the paradigm mounts, it takes the focus where it is. A finger's console waits.
+  const promptFor = useRef(active)
   useEffect(() => {
-    if (interactive && active === 'console') prompt.current?.focus({ preventScroll: true })
+    const opened = promptFor.current !== active
+    promptFor.current = active
+    if (!interactive || active !== 'console' || byFinger()) return
+    if (opened) focusInView(prompt.current)
+    else prompt.current?.focus({ preventScroll: true })
   }, [active, interactive])
 
   function observe(index: number) {
@@ -145,7 +152,8 @@ export default function QuantumOS({ interactive }: ParadigmProps) {
     }}>
       <button type="button" disabled={!interactive} aria-label="Focus observation prompt" onClick={() => prompt.current?.focus()}>› <span>_</span></button>
       <input onKeyDown={line.onKeyDown} onInput={line.onInput} data-os-command aria-label="Console command" placeholder="Awaiting observation" ref={prompt} autoComplete="off" disabled={!interactive} />
-      <button className="sr-only" type="submit" disabled={!interactive}>Run command</button>
+      {/* Enter in the prompt submits: the button is there for assistive technology, not as an unseen Tab stop. */}
+      <button className="sr-only" type="submit" tabIndex={-1} disabled={!interactive}>Run command</button>
     </form>
   </section>
 }

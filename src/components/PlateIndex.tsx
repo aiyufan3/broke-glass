@@ -5,7 +5,7 @@ import { accentText } from './accentText'
 import { RASTER, platePath } from './plates'
 
 const two = (value: number) => String(value).padStart(2, '0')
-const CONTRIBUTE = 'https://github.com/aiyufan3/broke-glass#readme'
+const CONTRIBUTE = 'https://github.com/rockaneroll/broke-glass#readme'
 
 /**
  * The index. Every paradigm is shown as the lab measures it: its home screen in grey under a 12 px

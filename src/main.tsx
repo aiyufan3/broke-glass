@@ -12,6 +12,9 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
+// A slider swiped over on the way down the page keeps its value (src/components/rangeGuard.ts).
+void import('./components/rangeGuard')
+
 // The offline shell (src/sw.js) exists only in a production build; the dev server serves every module live.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   addEventListener('load', () => { navigator.serviceWorker.register('./sw.js') })

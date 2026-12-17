@@ -8,7 +8,7 @@
 <p align="center"><strong>Broke as in shattered. Broke as in creatively bankrupt.</strong></p>
 
 <p align="center">
-  <a href="https://aiyufan3.github.io/broke-glass/"><img src="docs/badge-live-demo.svg" height="26" alt="Live demo"></a>
+  <a href="https://rockaneroll.github.io/broke-glass/"><img src="docs/badge-live-demo.svg" height="26" alt="Live demo"></a>
   <img src="docs/badge-paradigms.svg" height="26" alt="8 paradigms">
   <img src="docs/badge-shared-cards.svg" height="26" alt="0 shared cards">
   <a href="LICENSE"><img src="docs/badge-license.svg" height="26" alt="MIT license"></a>
@@ -23,7 +23,7 @@ Mobile OS design is broke. It has lived paycheck to paycheck off Frutiger Aero's
 So this repo keeps one core and throws out the layout. Eight mobile operating systems, one session state, zero shared cards. Subjective human taste is the absolute truth here. Never let a machine decide what looks right. A model optimizes for the statistical average, and the average is boring. Tools execute. Taste decides.
 
 <p align="center">
-  <a href="https://aiyufan3.github.io/broke-glass/"><img src="docs/gallery-overview.png" width="100%" alt="The plate index: FieldOS, WetwareOS, QuantumOS, TelemetryOS, SpatialOS, StrataOS, InfinityOS and AeroOS as numbered halftone silhouettes, with plate 09 open."></a>
+  <a href="https://rockaneroll.github.io/broke-glass/"><img src="docs/gallery-overview.png" width="100%" alt="The plate index: FieldOS, WetwareOS, QuantumOS, TelemetryOS, SpatialOS, StrataOS, InfinityOS and AeroOS as numbered halftone silhouettes, with plate 09 open."></a>
 </p>
 
 ## Specimen sheet
@@ -74,7 +74,7 @@ The lab inside is called Next-Era Y3K. Open it and pick a plate.
 | **Home screen** | Installs as an app: **Add to Home Screen** in Safari on an iPhone or iPad, **Install app** or **Add to Home screen** in Chrome, Edge, Samsung Internet or Firefox on Android. It opens without the browser around it, on the lab's ink. Once opened it also starts offline: a service worker (`src/sw.js`) keeps the page and its build, and a new deploy shows on the next launch. Wherever the browser can install a page, the index offers it with **Install the lab** (`src/components/Install.tsx`). Chrome, Edge and Samsung Internet have a prompt of their own: the lab's sheet says what installing gives, then hands that prompt on. Safari on an iPhone, iPad or Mac and Firefox on Android get the steps in their own menus. The sheet also opens by itself once, when you come back to the index from a plate, and not again once it has been answered. Opened from the Home Screen, the lab does not offer itself. |
 | **Plate index** | The home page is the silhouette test. Each paradigm is shown as it was measured, a 13 × 29 halftone of its home screen in grey under the blur, with a plate number and no name. Choose by mass. A plate flies to the device and develops into its paradigm; <kbd>Esc</kbd> screens it back onto its plate. |
 | **Core migration** | Switching paradigm passes through the bare core: the 48 latency samples leave the first geometry, line up as the raw trace with the last log line and the playhead, and seat in the next. It is the one thing all eight share, shown once with nothing around it. |
-| **Keys** | <kbd>1</kbd>–<kbd>8</kbd> open a plate from the index, or switch paradigm · <kbd>⌘K</kbd> / <kbd>Ctrl K</kbd> console · <kbd>↑</kbd> <kbd>↓</kbd> command history · <kbd>Esc</kbd> close the tool, then fullscreen, then back to the index |
+| **Keys** | <kbd>1</kbd>–<kbd>8</kbd> open a plate from the index, or switch paradigm · <kbd>⌘K</kbd> / <kbd>Ctrl K</kbd> console · <kbd>↑</kbd> <kbd>↓</kbd> command history · <kbd>Esc</kbd> close the tool, then fullscreen, then back to the index · on Android, Back closes the tool and fullscreen as <kbd>Esc</kbd> does, and Back to the index leaves no tool open |
 
 <details>
 <summary><strong>Contribute Paradigm #09</strong></summary>

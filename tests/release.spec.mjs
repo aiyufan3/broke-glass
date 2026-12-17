@@ -99,9 +99,10 @@ async function stripContrast(page) {
  * 24 × 24 CSS px, or a 24 px circle on the control's centre that meets no other control and no other
  * small control's circle.
  */
-function brokenTargets(page) {
-  return page.evaluate(() => {
-    const surface = document.querySelector('.bare-surface')
+/** Targets that pass WCAG 2.5.8 at the specimen's own size and fail as drawn, inside the frame given: a phone's surface by default. */
+function brokenTargets(page, within = '.bare-surface') {
+  return page.evaluate((within) => {
+    const surface = document.querySelector(within)
     const frame = surface.getBoundingClientRect()
     const scale = frame.height / 836
     const targets = [...surface.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=slider], [tabindex]:not([tabindex="-1"])')]
@@ -126,7 +127,7 @@ function brokenTargets(page) {
       })
     }
     return targets.filter((target) => passes(target, 1) && !passes(target, scale)).map((target) => target.name)
-  })
+  }, within)
 }
 
 async function drag(page, label, end) {
@@ -780,7 +781,7 @@ test('Media plays the core\'s music: Play is heard, Pause and Sound fall silent,
   expect(loaded).toHaveLength(1)
 })
 
-test('the music follows its output: paused by the system it pauses the core and plays again when the system resumes, and a stalled clock pauses it', async ({ page }) => {
+test('the music follows its output: paused by the system it pauses the core and plays again when the system resumes, and a stalled clock restarts it', async ({ page }) => {
   // What iOS does to a page's audio output, played on Chromium's: the output is interrupted (the lock screen's pause,
   // a call) and later resumed, or it claims to run while its clock stands still.
   await tapMusic(page)
@@ -804,15 +805,21 @@ test('the music follows its output: paused by the system it pauses the core and 
   })
   await expect(pause).toBeVisible()
   await expect.poll(level, { message: 'heard when the system resumes it' }).toBeGreaterThan(-40)
-  // A clock that stands still for two seconds: the core pauses, and Play starts the output again.
+  // A clock that stands still for two seconds: the output is let go and taken again, as a Pause and a Play would, and
+  // the transport plays on; once the clock moves, the music is set back in step and heard.
   await page.evaluate(() => {
-    const now = window.speakers.context.currentTime
-    Object.defineProperty(window.speakers.context, 'currentTime', { configurable: true, get: () => now })
+    const context = window.speakers.context
+    const now = context.currentTime
+    window.restarts = 0
+    const suspend = context.suspend.bind(context)
+    context.suspend = () => { window.restarts++; return suspend() }
+    Object.defineProperty(context, 'currentTime', { configurable: true, get: () => now })
   })
-  await expect(play).toBeVisible({ timeout: 4000 })
+  await expect.poll(() => page.evaluate(() => window.restarts), { timeout: 5000, message: 'the output restarted' }).toBeGreaterThan(0)
+  await expect(pause).toBeVisible()
   await page.evaluate(() => delete window.speakers.context.currentTime)
-  await play.click()
-  await expect.poll(level, { message: 'heard again on Play' }).toBeGreaterThan(-40)
+  await expect(pause).toBeVisible()
+  await expect.poll(level, { message: 'heard once the clock moves' }).toBeGreaterThan(-40)
 })
 
 test('sound that cannot start is turned off and said once, and pressing Sound again tries again', async ({ browser, baseURL }) => {
@@ -2118,4 +2125,468 @@ test('opened from the Home Screen the lab does not offer to install itself', asy
   } finally {
     await desktop.close()
   }
+})
+
+test('on a phone a swipe that starts on a slider scrolls the page and leaves the slider, and what it saves, as it was', async ({ browser, baseURL }) => {
+  // Chrome moves a slider as the finger lands, before it knows the gesture is a scroll: a reader running a thumb down the
+  // Design DNA, or past a seek bar, would change a saved setting or the playhead.
+  const context = await browser.newContext({ baseURL, viewport: { width: 412, height: 839 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    // Every value a slider is given is kept: the test must see the browser move the slider as the finger lands, or it
+    // has not tested the swipe at all.
+    await page.addInitScript(() => {
+      window.moves = []
+      addEventListener('input', (event) => { if (event.target.type === 'range') window.moves.push(event.target.value) }, true)
+    })
+    const session = await context.newCDPSession(page)
+    const settled = () => expect.poll(() => page.evaluate(async () => {
+      const at = scrollY
+      await new Promise((done) => setTimeout(done, 150))
+      return scrollY === at
+    })).toBe(true)
+    const swipe = async (locator, across) => {
+      await settled()
+      const value = await locator.inputValue()
+      const box = await locator.boundingBox()
+      const [x, y] = [box.x + box.width * across, box.y + box.height / 2]
+      const before = await page.evaluate(() => scrollY)
+      await page.evaluate(() => window.moves.splice(0))
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (let step = 1; step <= 10; step++) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - step * 24 }] })
+        await page.waitForTimeout(16)
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await expect.poll(() => page.evaluate(() => scrollY), { message: 'the swipe scrolls the page' }).toBeGreaterThan(before)
+      expect((await page.evaluate(() => window.moves)).some((moved) => moved !== value), 'the browser moved the slider as the finger landed').toBe(true)
+    }
+    await page.goto('./#strata')
+    await page.getByRole('button', { name: 'DNA', exact: true }).tap()
+    const fader = page.getByRole('slider', { name: 'Compaction', exact: true })
+    await expect(fader).toBeInViewport()
+    const value = await fader.inputValue()
+    await swipe(fader, .86)
+    await expect(fader).toHaveValue(value)
+    await page.reload()
+    await expect(page.getByRole('slider', { name: 'Compaction', exact: true })).toHaveValue(value)
+    // A seek bar keeps the playhead where it was.
+    await page.goto('./#telemetry')
+    await page.locator('.tel-row').nth(3).tap()
+    const seek = page.getByRole('slider', { name: 'Playback position' })
+    await expect(seek).toBeInViewport()
+    const position = await seek.inputValue()
+    await swipe(seek, .7)
+    await expect(seek).toHaveValue(position)
+    // A move the browser did not make is not undone: a playing seek bar ticks on under a finger that is not moving it,
+    // and WebKit never moves a slider where a finger lands.
+    const [before, ticked, after] = await seek.evaluate(async (input) => {
+      const was = input.value
+      input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, pointerType: 'touch' }))
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(Number(was) + 1))
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await new Promise((done) => setTimeout(done, 50))
+      const moved = input.value
+      input.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 7, pointerType: 'touch' }))
+      await new Promise((done) => setTimeout(done, 50))
+      return [was, moved, input.value]
+    })
+    expect(ticked).not.toBe(before)
+    expect(after, 'the owner\'s move stands').toBe(ticked)
+  } finally {
+    await context.close()
+  }
+})
+
+test('on a touch screen a toggle tapped off looks off, a held control selects nothing, and a console opened by a finger raises no keyboard', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    // Each scene on a fresh page: a change of hash alone keeps the tool the last paradigm had open.
+    const visit = async (hash) => {
+      await page.goto('about:blank')
+      await page.goto(`./${hash}`)
+    }
+    // A finger leaves :hover on what it tapped: a toggle turned off must not keep its on colour.
+    await visit('#telemetry')
+    await page.locator('.tel-row').nth(1).tap()
+    const stress = page.locator('.tel-stress')
+    await stress.tap()
+    await expect(stress).toHaveAttribute('aria-pressed', 'true')
+    await stress.tap()
+    await expect(stress).toHaveAttribute('aria-pressed', 'false')
+    expect(await stress.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgb(255, 59, 0)')
+    // Held, a control selects no text: no selection handles, no Copy bar over the specimen.
+    await visit('#quantum')
+    const coordinate = page.locator('.quantum-coordinate').nth(1)
+    const box = await coordinate.boundingBox()
+    const session = await context.newCDPSession(page)
+    await session.send('Input.synthesizeTapGesture', { x: box.x + box.width / 2, y: box.y + box.height / 2, duration: 1200, gestureSourceType: 'touch' })
+    expect(await page.evaluate(() => getSelection().toString())).toBe('')
+    // A console opened by a finger is read: focus goes into it, but not into its prompt, so no keyboard comes up over the log.
+    await visit('#field')
+    const crater = await page.locator('.field-node').nth(0).boundingBox()
+    await page.touchscreen.tap(crater.x + crater.width / 2, crater.y + crater.height / 2)
+    await expect(page.locator('.field-workspace')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.field-workspace') !== null)).toBe(true)
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-os-command'))).toBe(false)
+    // A pen is a finger here: its console waits too.
+    await visit('#field')
+    const node = await page.locator('.field-node').nth(0).boundingBox()
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await session.send('Input.dispatchMouseEvent', { type, x: node.x + node.width / 2, y: node.y + node.height / 2, button: 'left', clickCount: 1, pointerType: 'pen' })
+    }
+    await expect(page.locator('.field-workspace')).toBeVisible()
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-os-command'))).toBe(false)
+    // QuantumOS focuses its prompt by its own hand, below its workspace: a finger's console still waits.
+    await visit('#quantum')
+    await page.locator('.quantum-coordinate').nth(0).tap()
+    await expect(page.locator('.quantum-workspace')).toBeVisible()
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-os-command'))).toBe(false)
+  } finally {
+    await context.close()
+  }
+})
+
+test('on a phone a tool opened low on the plate comes up into view, and one taller than the screen shows its first control', async ({ browser, baseURL }) => {
+  // Sixteen tools, each given the second and a half a growing tool is followed for.
+  test.setTimeout(120_000)
+  for (const viewport of [{ width: 393, height: 659 }, { width: 844, height: 390 }]) {
+    const context = await browser.newContext({ baseURL, viewport, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+    try {
+      const page = await context.newPage()
+      for (let i = 0; i < names.length; i++) {
+        await page.goto('about:blank')
+        await page.goto(`./#${surfaces[i].slice(1).replace(/-os$/, '').replace(/^wet$/, 'wetware')}`)
+        const launcher = page.locator(launchers[i]).nth(3)
+        await launcher.scrollIntoViewIfNeeded()
+        const box = await launcher.boundingBox()
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+        const tool = page.locator(tools[i]).first()
+        await expect(tool).toBeVisible()
+        // A tool that opens by growing is followed until it has opened, and brought into view once more at 1.5 s.
+        await page.waitForTimeout(1800)
+        // The page has come to rest where the tool is, or where its first control is.
+        await expect.poll(async () => page.evaluate(async () => {
+          const at = scrollY
+          await new Promise((done) => setTimeout(done, 150))
+          return scrollY === at
+        })).toBe(true)
+        const focused = await page.evaluate(() => {
+          const box = document.activeElement?.getBoundingClientRect()
+          return box ? { top: box.top, bottom: box.bottom } : null
+        })
+        // A tool that fits the screen is in view whole; one taller than it shows its first control.
+        const rect = await tool.evaluate((element) => element.getBoundingClientRect().toJSON())
+        if (rect.height <= viewport.height) {
+          expect(rect.top, `${names[i]} at ${viewport.width} × ${viewport.height}: the tool's top`).toBeGreaterThanOrEqual(-1)
+          expect(rect.bottom, `${names[i]} at ${viewport.width} × ${viewport.height}: the tool's foot`).toBeLessThanOrEqual(viewport.height + 1)
+        }
+        expect(focused, `${names[i]} at ${viewport.width} × ${viewport.height}: the focused control`).not.toBeNull()
+        expect(focused.top, `${names[i]} at ${viewport.width} × ${viewport.height}: the focused control's top`).toBeGreaterThanOrEqual(-1)
+        expect(focused.bottom, `${names[i]} at ${viewport.width} × ${viewport.height}: the focused control's foot`).toBeLessThanOrEqual(viewport.height + 1)
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})
+
+test('a tool brought into view as it opens leaves the page where the reader puts it once they act', async ({ browser, baseURL }) => {
+  // StrataOS's gallery opens by growing, and is brought into view once more after; a key pressed before that is the
+  // reader's, and the page stays where they scroll it.
+  const context = await browser.newContext({ baseURL, viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.goto('./#strata')
+    const bed = page.locator('.strata-bed').nth(3)
+    await bed.scrollIntoViewIfNeeded()
+    const box = await bed.boundingBox()
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page.locator('.strata-gallery')).toBeVisible()
+    await page.keyboard.press('Shift')
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.waitForTimeout(1900)
+    expect(await page.evaluate(() => scrollY), 'the page where the reader left it').toBe(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('on a phone on its side a command typed into QuantumOS\'s prompt leaves the prompt on screen', async ({ browser, baseURL }) => {
+  // The prompt sits at the foot of the plate, under the tools it opens: the tool opened must not carry it away.
+  const context = await browser.newContext({ baseURL, viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.goto('./#quantum')
+    await page.keyboard.press('Control+k')
+    await expect(prompt(page)).toBeFocused()
+    await expect(prompt(page)).toBeInViewport()
+    for (const command of ['open search', 'open telemetry', 'open media']) {
+      await prompt(page).fill(command)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(700)
+      await expect(prompt(page), command).toBeFocused()
+      await expect(prompt(page), command).toBeInViewport()
+    }
+  } finally {
+    await context.close()
+  }
+})
+
+test('Back steps out of what is open before it leaves: the tool, then fullscreen, and back on the index the next plate opens on its home screen', async ({ page }) => {
+  // Android's Back reaches a page as a close request on its CloseWatcher: the watchers the lab makes are kept, to be asked.
+  await page.addInitScript(() => {
+    const Real = window.CloseWatcher
+    window.watchers = []
+    window.CloseWatcher = class extends Real {
+      constructor(...rest) {
+        super(...rest)
+        window.watchers.push(this)
+      }
+    }
+  })
+  const workspace = page.locator('.field-workspace')
+  await page.goto('./')
+  await page.locator('.plate[data-plate="field"]').click()
+  await settledOn(page, /#field$/)
+  await page.locator('.field-node').nth(1).click()
+  await expect(workspace).toBeVisible()
+  await page.evaluate(() => window.watchers.at(-1).requestClose())
+  await expect(workspace).toHaveCount(0)
+  await expect(page).toHaveURL(/#field$/)
+  // In fullscreen with a tool open: the tool first, then fullscreen, as Esc does.
+  await page.getByRole('button', { name: 'Native Fullscreen' }).click()
+  await page.locator('.native-surface .field-node').nth(1).click()
+  await expect(workspace).toBeVisible()
+  await page.evaluate(() => window.watchers.at(-1).requestClose())
+  await expect(workspace).toHaveCount(0)
+  await expect(page.locator('.native-mode')).toBeVisible()
+  await page.evaluate(() => window.watchers.at(-1).requestClose())
+  await expect(page.locator('.native-mode')).toHaveCount(0)
+  // History's Back to the index steps out of the tool too: the next plate opens on its home screen, not into the tool.
+  await page.locator('.field-node').nth(1).click()
+  await expect(workspace).toBeVisible()
+  await page.goBack()
+  await expect(page).not.toHaveURL(/#/)
+  await page.locator('.plate[data-plate="field"]').click()
+  await settledOn(page, /#field$/)
+  await expect(page.locator('.field-os')).not.toHaveAttribute('data-active', /./)
+})
+
+test('from the keyboard: a console comes into view, nothing takes focus unseen, digits switch from a slider and focus stays in the specimen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('./#quantum')
+  // QuantumOS keeps its prompt at the foot of the plate, below the fold of this window until the console brings it up.
+  await page.keyboard.press('Control+k')
+  await expect(prompt(page)).toBeFocused()
+  await expect(prompt(page)).toBeInViewport({ ratio: .9 })
+  // With the console already open and the prompt scrolled away, Ctrl+K alone brings it back.
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.locator('.dna').getByRole('heading', { level: 1 }).focus()
+  await page.keyboard.press('Control+k')
+  await expect(prompt(page)).toBeFocused()
+  await expect(prompt(page)).toBeInViewport({ ratio: .9 })
+  // Opened by a mouse, the console's prompt takes the focus in view too.
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.locator('.quantum-coordinate').nth(0).click()
+  await expect(prompt(page)).toBeFocused()
+  await expect(prompt(page)).toBeInViewport({ ratio: .9 })
+  // Enter submits: the hidden submit button is no Tab stop.
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.textContent)).not.toBe('Run command')
+  await page.keyboard.press('Escape')
+  // A slider has no use for digits: they switch paradigm from it, and the fader in its place keeps the focus.
+  await page.getByRole('slider', { name: 'Particle Count' }).focus()
+  await page.keyboard.press('1')
+  await expect(page).toHaveURL(/#field$/)
+  await expect(page.getByRole('slider', { name: 'Gravity Warp' })).toBeFocused()
+  // The digit of the plate on show changes nothing, focus included.
+  await page.locator('.field-node').nth(2).focus()
+  await page.keyboard.press('1')
+  await expect(page.locator('.field-node').nth(2)).toBeFocused()
+  // Safari and Firefox on a Mac give a click's focus to the screen around a button: the tool it opens still takes it.
+  await page.getByRole('region', { name: 'FieldOS specimen' }).focus()
+  await page.locator('.field-node').nth(1).evaluate((node) => node.click())
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.field-workspace') !== null)).toBe(true)
+  await page.keyboard.press('Escape')
+  // From inside the specimen, focus stays in it across a switch, and the new plate is announced.
+  await page.locator('.field-node').nth(1).focus()
+  await page.keyboard.press('2')
+  await expect(page).toHaveURL(/#wetware$/)
+  await expect(page.getByRole('region', { name: 'WetwareOS specimen' })).toBeFocused()
+  await expect(page.locator('.focus-plate')).toHaveAttribute('aria-live', 'polite')
+  await expect(page.locator('.focus-plate')).toContainText('PL. 02')
+  // The legend names the key either keyboard has.
+  await expect(page.locator('.dna-keys')).toContainText('⌘K / Ctrl K')
+})
+
+test('short windows, phones on their side, upright tablets and notched landscape keep the specimen and the plates in view', async ({ browser, baseURL }) => {
+  const open = async (options, path) => {
+    const context = await browser.newContext({ baseURL, ...options })
+    const page = await context.newPage()
+    await page.goto(path)
+    await expect(page.locator('.plate[data-plate], .focus-device, .bare-stage').first()).toBeVisible()
+    return { context, page }
+  }
+  // A laptop window shorter than the device: stuck while the Design DNA is read, the device shows its foot.
+  {
+    const { context, page } = await open({ viewport: { width: 1280, height: 585 } }, './#spatial')
+    await page.evaluate(() => scrollTo(0, 400))
+    await expect.poll(() => page.locator('.iphone-screen').evaluate((screen) => screen.getBoundingClientRect().bottom)).toBeLessThanOrEqual(585)
+    await context.close()
+  }
+  // A phone on its side, narrow or as wide as today's: one row of plates, each within the height of the screen.
+  for (const viewport of [{ width: 658, height: 320 }, { width: 844, height: 390 }]) {
+    const { context, page } = await open({ viewport, isMobile: true, hasTouch: true }, './')
+    const boxes = await page.locator('.plate[data-plate]').evaluateAll((plates) => plates.map((plate) => plate.getBoundingClientRect().toJSON()))
+    expect(new Set(boxes.map((box) => Math.round(box.top))).size, `rows of plates at ${viewport.width} × ${viewport.height}`).toBe(1)
+    for (const box of boxes) expect(box.height).toBeLessThanOrEqual(viewport.height)
+    for (const box of boxes) expect(box.right).toBeLessThanOrEqual(viewport.width)
+    await context.close()
+  }
+  // An upright tablet: every plate on the screen at once, none in a strip past its edge.
+  {
+    const { context, page } = await open({ viewport: { width: 768, height: 1024 }, hasTouch: true }, './')
+    const rights = await page.locator('.plate').evaluateAll((plates) => plates.map((plate) => plate.getBoundingClientRect().right))
+    for (const right of rights) expect(right).toBeLessThanOrEqual(768)
+    await context.close()
+  }
+  // A notched iPhone on its side lays the page edge to edge: the lab's margin clears the 59 px under the island.
+  {
+    const { context, page } = await open({ viewport: { width: 852, height: 393 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, './')
+    const session = await context.newCDPSession(page)
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 59, bottom: 21, right: 59 } })
+    await page.reload()
+    for (const column of await page.locator('.page-width').all()) {
+      const box = await column.boundingBox()
+      expect(box.x, 'the left margin').toBeGreaterThanOrEqual(59)
+      expect(box.x + box.width, 'the right margin').toBeLessThanOrEqual(852 - 59)
+    }
+    await context.close()
+  }
+})
+
+test('in forced colours the faders and seek bars are drawn by the system, what is pressed is outlined, and the plates read', async ({ page }) => {
+  // A contrast theme drops the gradients and shadows that draw the lab's faders and mark its pressed controls.
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.goto('./')
+  expect(await page.locator('.plate-raster').first().evaluate((raster) => getComputedStyle(raster).backgroundColor)).not.toBe('rgb(11, 11, 12)')
+  const pressed = (locator) => locator.evaluate((element) => getComputedStyle(element).outlineStyle)
+  expect(await pressed(page.getByRole('navigation', { name: 'Showcase view' }).getByRole('button', { name: 'Index' }))).toBe('solid')
+  await page.goto('./#field')
+  for (const fader of await page.locator('.dna-fader input').all()) expect(await fader.evaluate((input) => getComputedStyle(input).appearance)).toBe('auto')
+  expect(await pressed(page.locator('.dna-switch button[aria-pressed="true"]'))).toBe('solid')
+  // Focused as well, it shows it: the ring changes.
+  await page.keyboard.press('Shift')
+  await page.locator('.dna-switch button[aria-pressed="true"]').focus()
+  expect(await pressed(page.locator('.dna-switch button[aria-pressed="true"]'))).toBe('double')
+  // Every paradigm's seek bar but FieldOS's, which is its ring.
+  for (let i = 1; i < names.length; i++) {
+    await switchTo(page, i)
+    await page.locator(launchers[i]).nth(3).click()
+    const seek = page.getByRole('slider', { name: 'Playback position' })
+    expect(await seek.evaluate((input) => getComputedStyle(input).appearance), names[i]).toBe('auto')
+    await page.keyboard.press('Escape')
+  }
+})
+
+test('on a tablet every control of the TelemetryOS bays and the QuantumOS console is a finger\'s size as drawn, and so is Reset', async ({ browser, baseURL }) => {
+  // A landscape tablet draws the device at 310 px, 0.79 of its size: what passes at 1:1 must still pass there.
+  const context = await browser.newContext({ baseURL, viewport: { width: 1080, height: 810 }, hasTouch: true })
+  // Measured once the tool has finished opening: every animation that ends has ended.
+  const settle = (root) => Promise.all(root.getAnimations({ subtree: true })
+    .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity).map((animation) => animation.finished))
+  try {
+    const page = await context.newPage()
+    await page.goto('./#telemetry')
+    for (const row of [0, 1, 2, 3]) {
+      await page.locator('.tel-row').nth(row).tap()
+      await expect(page.locator('.tel-bay')).toBeVisible()
+      await page.locator('.telemetry-os').evaluate(settle)
+      expect(await brokenTargets(page, '.telemetry-os'), `TelemetryOS bay ${row + 1}`).toEqual([])
+      await page.getByRole('button', { name: 'Close bay' }).tap()
+    }
+    await page.goto('./#quantum')
+    await page.locator('.quantum-coordinate').nth(0).tap()
+    await expect(page.locator('.quantum-workspace')).toBeVisible()
+    await page.locator('.quantum-os').evaluate(settle)
+    expect(await brokenTargets(page, '.quantum-os'), 'QuantumOS console').toEqual([])
+    expect((await page.locator('.dna-reset').boundingBox()).height).toBeGreaterThanOrEqual(24)
+  } finally {
+    await context.close()
+  }
+})
+
+test('with reduced motion a FieldOS crater still follows the hand that drags it, and goes home when let go', async ({ page }) => {
+  // Reduced motion stills what the reader did not start, not what they are doing.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('./#field')
+  const crater = page.locator('.field-node').nth(1)
+  const moved = () => crater.evaluate((element) => (element.style.translate || '0px 0px').split(' ').map(parseFloat))
+  const box = await crater.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 50, { steps: 8 })
+  await expect.poll(async () => (await moved())[1]).toBeGreaterThan(30)
+  expect((await moved())[0]).toBeGreaterThan(20)
+  await page.mouse.up()
+  await expect.poll(async () => Math.hypot(...await moved())).toBeLessThan(1)
+})
+
+test('the TelemetryOS strip keeps its level labels apart when a spike squeezes the trace', async ({ page }) => {
+  // Each repaint of the strip is recorded: the labels it prints and where.
+  await page.addInitScript(() => {
+    const { clearRect, fillText } = CanvasRenderingContext2D.prototype
+    window.stripPaints = []
+    CanvasRenderingContext2D.prototype.clearRect = function (...rest) {
+      if (this.canvas.classList?.contains('tel-strip')) window.stripPaints.push([])
+      return clearRect.apply(this, rest)
+    }
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      if (this.canvas.classList?.contains('tel-strip') && /^\d+\.\d$/.test(text)) window.stripPaints.at(-1)?.push([text, y])
+      return fillText.call(this, text, x, y, ...rest)
+    }
+  })
+  await page.goto('./#telemetry')
+  await page.locator('.tel-row').nth(0).click()
+  await page.getByRole('button', { name: 'spike', exact: true }).click()
+  await page.getByRole('button', { name: 'Close bay' }).click()
+  await page.locator('.tel-row').nth(1).click()
+  await expect.poll(() => page.evaluate(() => window.stripPaints.length)).toBeGreaterThan(4)
+  const crowded = await page.evaluate(() => window.stripPaints.flatMap((labels) => labels.flatMap(([text, y], index) =>
+    labels.slice(index + 1).filter(([other, at]) => other !== text && Math.abs(at - y) < 10).map(([other]) => `${text} / ${other}`))))
+  expect(crowded).toEqual([])
+})
+
+test('on an iPhone the page is held at its scale while a field is typed in, so it never zooms; elsewhere, and before and after, it pinches', async ({ browser, baseURL }) => {
+  const viewports = async (options) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...options })
+    const page = await context.newPage()
+    const content = () => page.locator('meta[name="viewport"]').getAttribute('content')
+    await page.goto('./#field')
+    await page.keyboard.press('Control+k')
+    await expect(prompt(page)).toBeFocused()
+    await page.evaluate(() => document.activeElement.blur())
+    const read = [await content()]
+    // A finger reaching for the field holds the scale before the field takes the focus, until the field is left.
+    const box = await prompt(page).boundingBox()
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    read.push(await content())
+    await page.evaluate(() => document.activeElement.blur())
+    read.push(await content())
+    await context.close()
+    return read
+  }
+  const [free, typing, left] = await viewports({ userAgent: iPhoneSafari })
+  expect(free).not.toContain('maximum-scale')
+  expect(typing).toContain('maximum-scale=1')
+  expect(left).toBe(free)
+  const android = await viewports({})
+  for (const content of android) expect(content).not.toContain('maximum-scale')
+  // Kept for both: a keyboard is laid over the page rather than shrinking it.
+  expect(android[0]).toContain('interactive-widget=resizes-visual')
 })
