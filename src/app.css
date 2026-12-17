@@ -317,7 +317,7 @@ button { cursor: pointer; }
 .install-head { display: flex; align-items: center; gap: 14px; }
 .install-head img { border-radius: 12px; }
 .install-head .lab-kicker { margin: 0; }
-.install-head h2 { margin-top: 9px; font: 600 26px/1 var(--lab-display); letter-spacing: -.045em; }
+.install-head h2 { margin-top: 9px; font: 600 26px/1 var(--lab-display); letter-spacing: -.045em; outline: none; }
 .install-gives { color: var(--lab-chalk); font-size: 14px; line-height: 1.5; }
 .install-steps { display: grid; gap: 12px; padding: 14px 0 0; border-top: 1px solid var(--lab-rule); counter-reset: install-step; }
 .install-steps li {

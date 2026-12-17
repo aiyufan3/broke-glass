@@ -1877,11 +1877,22 @@ test('the offline shell keeps every Latin face from the first visit, so a page o
   expect(latin.length, 'Latin faces in the stylesheets').toBeGreaterThan(0)
   expect(latin.filter((url) => !cached.includes(url))).toEqual([])
 })
+/**
+ * The install sheet's module has loaded and been rendered, whatever it renders, so a check for no entry means something.
+ * React 19 reveals what a Suspense boundary was waiting for at most every 300 ms.
+ */
+const installLoaded = async (page) => {
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => /\/(src\/components\/)?Install[.-]/.test(entry.name)))).toBe(true)
+  await page.evaluate(() => new Promise((done) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 600)))
+}
+const iPhoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+
 test('where the browser offers to install, the index says what installing gives and hands the offer back to the browser', async ({ page }) => {
   await page.goto('./')
   const entry = page.getByRole('button', { name: 'Install the lab' })
   await expect(page.locator('.plate[data-plate]')).toHaveCount(names.length)
   // Headless Chromium never offers: until a browser does, nothing about installing is shown.
+  await installLoaded(page)
   await expect(entry).toHaveCount(0)
   // Chrome's offer as it reaches a page: a cancelable beforeinstallprompt with prompt() and userChoice. The page keeps
   // it from the browser's own bar, to ask in its own sheet first.
@@ -1898,6 +1909,17 @@ test('where the browser offers to install, the index says what installing gives 
   const sheet = page.getByRole('dialog', { name: 'Install broke-glass' })
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText('starts offline')
+  // Keys stay in the sheet: a digit does not open a plate behind it.
+  await page.keyboard.press('1')
+  await expect(sheet).toBeVisible()
+  await expect(page).not.toHaveURL(/#/)
+  // A selection dragged out of the card and let go over the backdrop does not close it.
+  const gives = await sheet.locator('.install-gives').boundingBox()
+  await page.mouse.move(gives.x + 4, gives.y + gives.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(8, 8, { steps: 6 })
+  await page.mouse.up()
+  await expect(sheet).toBeVisible()
   // Escape puts it away, and the entry that opened it has the focus again.
   await page.keyboard.press('Escape')
   await expect(sheet).toBeHidden()
@@ -1906,8 +1928,91 @@ test('where the browser offers to install, the index says what installing gives 
   await sheet.getByRole('button', { name: 'Install', exact: true }).click()
   await expect(sheet).toBeHidden()
   expect(await page.evaluate(() => window.prompted)).toBe(1)
-  // An offer is good for one prompt: once it is used, the entry goes until the browser offers again.
+  // An offer is good for one prompt: once it is used, the entry goes until the browser offers again, and the focus moves
+  // on to the plates rather than falling to the page.
   await expect(entry).toHaveCount(0)
+  await expect(page.locator('.plate').first()).toBeFocused()
+})
+
+test('the sheet offers itself on a return, not later: an offer after the return shows only the entry, and none after an install from the menu', async ({ page }) => {
+  const entry = page.getByRole('button', { name: 'Install the lab' })
+  const sheet = page.getByRole('dialog', { name: 'Install broke-glass' })
+  const offer = () => page.evaluate(() => {
+    const event = new Event('beforeinstallprompt', { cancelable: true })
+    event.prompt = async () => {}
+    event.userChoice = Promise.resolve({ outcome: 'dismissed', platform: 'web' })
+    dispatchEvent(event)
+  })
+  const roundTrip = async () => {
+    await page.locator('.plate[data-plate="field"]').click()
+    await settledOn(page, /#field$/)
+    await page.getByRole('button', { name: 'All plates' }).click()
+    await expect(page).not.toHaveURL(/#/)
+    await expect(page.locator('.plate-ghost')).toHaveCount(0)
+  }
+  await page.goto('./')
+  await installLoaded(page)
+  // Back from a plate with nothing to offer yet: Chrome's offer comes a while later, and the reader is reading the index.
+  await roundTrip()
+  await page.waitForTimeout(500)
+  await offer()
+  await expect(entry).toBeVisible()
+  await page.waitForTimeout(2600)
+  await expect(sheet).toBeHidden()
+  // Installed from the browser's own menu on a plate: back on the index the spent offer is offered by nothing.
+  await page.locator('.plate[data-plate="field"]').click()
+  await settledOn(page, /#field$/)
+  await page.evaluate(() => dispatchEvent(new Event('appinstalled')))
+  await page.getByRole('button', { name: 'All plates' }).click()
+  await expect(page).not.toHaveURL(/#/)
+  await installLoaded(page)
+  await expect(entry).toHaveCount(0)
+  await expect(sheet).toHaveCount(0)
+})
+
+test('each browser is told its own way, and a browser with none, or an app\'s own web view, is told nothing', async ({ browser, baseURL }) => {
+  const shown = async (userAgent, options = {}) => {
+    const context = await browser.newContext({ baseURL, userAgent, ...options })
+    const page = await context.newPage()
+    await page.goto('./')
+    await installLoaded(page)
+    const entry = page.getByRole('button', { name: 'Install the lab' })
+    await entry.waitFor({ timeout: 1500 }).catch(() => {})
+    let text = null
+    if (await entry.count()) {
+      await entry.click()
+      text = await page.getByRole('dialog', { name: 'Install broke-glass' }).innerText()
+    }
+    await context.close()
+    return text
+  }
+  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+  // Safari and the other iOS browsers carry Safari's token and share to the Home Screen; Instagram's web view does not.
+  expect(await shown(iPhoneSafari, phone)).toContain('Add to Home Screen')
+  expect(await shown('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.7339.122 Mobile/15E148 Safari/604.1', phone)).toContain('in the toolbar, or in the browser’s')
+  expect(await shown('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 400.0.0.29.92', phone)).toBeNull()
+  // Safari 26 runs only on the macOS that adds web apps to the Dock; Safari 18 may run where it cannot.
+  expect(await shown('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15')).toContain('File › Add to Dock')
+  expect(await shown('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15')).toBeNull()
+  expect(await shown('Mozilla/5.0 (Android 15; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0', phone)).toContain('Add app to Home screen')
+})
+
+base('the index stands without the install sheet when its build cannot be loaded', async ({ browser, baseURL }) => {
+  // A tab left open across a deploy asks for a build of the sheet that is gone. Outside the shared fixture: the browser
+  // reports the failed load on its console, as it should.
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'block', userAgent: iPhoneSafari, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.route(/\/(src\/components\/Install\.tsx|assets\/Install-[\w-]+\.js)(\?.*)?$/, (route) => route.fulfill({ status: 404, body: '' }))
+    await page.goto('./')
+    await expect(page.locator('.plate[data-plate]')).toHaveCount(names.length)
+    await page.waitForTimeout(500)
+    await expect(page.locator('.plate[data-plate]')).toHaveCount(names.length)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Install the lab' })).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
 })
 
 test('on an iPhone the lab offers itself once, back on the index after a plate, with the steps in Safari', async ({ browser, baseURL }) => {
@@ -1957,6 +2062,23 @@ test('on an iPhone the lab offers itself once, back on the index after a plate, 
   }
 })
 
+test('opened on a plate, the lab offers itself on the first return to the index', async ({ browser, baseURL }) => {
+  // A plate's link, or a reload on a plate: the index and its sheet have never been shown before the return.
+  const context = await browser.newContext({ baseURL, userAgent: iPhoneSafari, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  try {
+    const page = await context.newPage()
+    await page.goto('./#field')
+    await settledOn(page, /#field$/)
+    await page.getByRole('button', { name: 'Index', exact: true }).tap()
+    await expect(page).not.toHaveURL(/#/)
+    await expect(page.getByRole('dialog', { name: 'Install broke-glass' })).toBeVisible()
+    // A sheet of steps is read from its title.
+    await expect(page.getByRole('heading', { name: 'Install broke-glass' })).toBeFocused()
+  } finally {
+    await context.close()
+  }
+})
+
 test('opened from the Home Screen the lab does not offer to install itself', async ({ browser, baseURL }) => {
   const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
   const context = await browser.newContext({ baseURL, userAgent: iPhone, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
@@ -1968,10 +2090,32 @@ test('opened from the Home Screen the lab does not offer to install itself', asy
     await page.locator('.plate[data-plate="field"]').tap()
     await settledOn(page, /#field$/)
     await page.getByRole('button', { name: 'Index', exact: true }).tap()
-    await page.waitForTimeout(1600)
+    await installLoaded(page)
+    await page.waitForTimeout(2600)
     await expect(page.getByRole('dialog', { name: 'Install broke-glass' })).toBeHidden()
     await expect(page.getByRole('button', { name: 'Install the lab' })).toHaveCount(0)
   } finally {
     await context.close()
+  }
+  // Installed on a computer, Chrome and Edge open the lab in a window of its own, displayed standalone, even with an
+  // offer kept from before.
+  const desktop = await browser.newContext({ baseURL })
+  try {
+    const page = await desktop.newPage()
+    await page.addInitScript(() => {
+      const query = window.matchMedia
+      window.matchMedia = (media) => media === '(display-mode: standalone)' ? { matches: true, media, addEventListener() {}, removeEventListener() {} } : query.call(window, media)
+    })
+    await page.goto('./')
+    await page.evaluate(() => {
+      const offer = new Event('beforeinstallprompt', { cancelable: true })
+      offer.prompt = async () => {}
+      offer.userChoice = Promise.resolve({ outcome: 'dismissed', platform: 'web' })
+      dispatchEvent(offer)
+    })
+    await installLoaded(page)
+    await expect(page.getByRole('button', { name: 'Install the lab' })).toHaveCount(0)
+  } finally {
+    await desktop.close()
   }
 })

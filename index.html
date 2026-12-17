@@ -28,9 +28,15 @@
     <meta name="apple-mobile-web-app-title" content="broke-glass" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <title>broke-glass — Eight Post-Glass Mobile OS Paradigms</title>
-    <!-- Chrome, Edge and Samsung Internet offer to install the lab once it qualifies, as early as they like. The offer
-         is kept for the lab's own sheet (src/components/Install.tsx), which says what installing gives before asking. -->
-    <script>addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); window.installOffer = event })</script>
+    <script>
+      // Chrome, Edge and Samsung Internet offer to install the lab once it qualifies, as early as they like. The offer is
+      // kept for the lab's own sheet (src/components/Install.tsx), which says what installing gives before asking.
+      addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); window.installOffer = event })
+      // Installed from the browser's own menu, wherever the reader is in the lab: the offer is spent.
+      addEventListener('appinstalled', () => { window.installOffer = undefined })
+      // Opened on a plate: back on the index, that is a plate seen.
+      window.installSeen = location.hash !== ''
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -22,8 +22,11 @@ import { useOS, useOSActions, useOSSnapshot } from './state/osStore'
 import type { OSState } from './state/osStore'
 import { themes } from './themes'
 
-/** The lab as an app: loaded apart from the first script, and shown only where the browser can install it. */
-const Install = lazy(() => import('./components/Install'))
+/**
+ * The lab as an app: loaded apart from the first script, and shown only where the browser can install it. If it cannot
+ * be loaded (a tab left open across a deploy asks for a build that is gone), the index goes without it, not blank.
+ */
+const Install = lazy(() => import('./components/Install').catch(() => ({ default: () => null })))
 
 const two = (value: number) => String(value).padStart(2, '0')
 const engineParameters = themes.reduce((total, theme) => total + theme.controls.length, 0)
