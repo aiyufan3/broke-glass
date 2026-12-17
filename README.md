@@ -8,7 +8,7 @@
 <p align="center"><strong>Broke as in shattered. Broke as in creatively bankrupt.</strong></p>
 
 <p align="center">
-  <a href="https://aiyufan3.github.io/broke-glass/"><img src="docs/badge-live-demo.svg" height="26" alt="Live demo"></a>
+  <a href="https://rockaneroll.github.io/broke-glass/"><img src="docs/badge-live-demo.svg" height="26" alt="Live demo"></a>
   <img src="docs/badge-paradigms.svg" height="26" alt="8 paradigms">
   <img src="docs/badge-shared-cards.svg" height="26" alt="0 shared cards">
   <a href="LICENSE"><img src="docs/badge-license.svg" height="26" alt="MIT license"></a>
@@ -23,7 +23,7 @@ Mobile OS design is broke. It has lived paycheck to paycheck off Frutiger Aero's
 So this repo keeps one core and throws out the layout. Eight mobile operating systems, one session state, zero shared cards. Subjective human taste is the absolute truth here. Never let a machine decide what looks right. A model optimizes for the statistical average, and the average is boring. Tools execute. Taste decides.
 
 <p align="center">
-  <a href="https://aiyufan3.github.io/broke-glass/"><img src="docs/gallery-overview.png" width="100%" alt="The plate index: FieldOS, WetwareOS, QuantumOS, TelemetryOS, SpatialOS, StrataOS, InfinityOS and AeroOS as numbered halftone silhouettes, with plate 09 open."></a>
+  <a href="https://rockaneroll.github.io/broke-glass/"><img src="docs/gallery-overview.png" width="100%" alt="The plate index: FieldOS, WetwareOS, QuantumOS, TelemetryOS, SpatialOS, StrataOS, InfinityOS and AeroOS as numbered halftone silhouettes, with plate 09 open."></a>
 </p>
 
 ## Specimen sheet
