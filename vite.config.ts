@@ -13,6 +13,25 @@ export default defineConfig(({ mode }) => {
     // <link rel="modulepreload"> and its polyfill for one would ship in the largest script with nothing to do.
     build: { modulePreload: { polyfill: false } },
     plugins: [
+      {
+        // With the first import() Vite brings a preload helper into the first script, to fetch the CSS and the chunks a
+        // lazy chunk needs before it runs. The lab's lazy chunks, the music and the install sheet, import nothing but
+        // the first script and keep their styles in the lab's sheet, so the helper is the import itself. The build
+        // fails if a lazy chunk ever needs more than that.
+        name: 'bare-preload',
+        apply: 'build',
+        enforce: 'pre',
+        load(id) {
+          if (id === '\0vite/preload-helper.js') return 'export const __vitePreload = (load) => load()'
+        },
+        generateBundle(_, bundle) {
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== 'chunk' || !chunk.isDynamicEntry) continue
+            const needs = [...chunk.viteMetadata?.importedCss ?? [], ...chunk.imports.filter((file) => !(bundle[file]?.type === 'chunk' && bundle[file].isEntry))]
+            if (needs.length) this.error(`${chunk.fileName} needs ${needs.join(', ')} loaded first, which the bare preload helper does not do`)
+          }
+        },
+      },
       react(),
       tailwindcss(),
       {
