@@ -6,6 +6,7 @@ import { initialParams } from '../data/paradigms'
 import type { EngineParams, EngineSlot, ParadigmId } from '../data/paradigms'
 import type { Music } from '../audio/music'
 import { browserStorage, readParams, writeParams } from './persist'
+import { byFinger } from './toolFocus'
 
 type LogLevel = 'info' | 'ok' | 'warn'
 export type ConsoleLog = { id: number; timestamp: string; input?: string; output: string; level: LogLevel }
@@ -340,10 +341,13 @@ export function useCommandLine() {
    * For a prompt that takes the focus as it mounts, in place of autoFocus: focusing never scrolls the
    * page to it, so a paradigm that mounts with its console open does not carry the page away. The prompt
    * is laid out first: WebKit scrolls to a field focused before its first layout, whatever preventScroll says.
+   * A console opened by a finger is read rather than typed into: its prompt waits to be touched, and no keyboard
+   * comes up over the log.
    */
   const takeFocus = useCallback((input: HTMLInputElement | null) => {
-    input?.getBoundingClientRect()
-    input?.focus({ preventScroll: true })
+    if (!input || byFinger()) return
+    input.getBoundingClientRect()
+    input.focus({ preventScroll: true })
   }, [])
   return { onKeyDown, onInput: resetHistory, resetHistory, takeFocus }
 }

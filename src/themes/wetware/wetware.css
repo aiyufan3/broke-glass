@@ -70,3 +70,5 @@
 .wet-seek::-moz-range-track { height: 1px; background: var(--wet-ink); }
 .wet-seek::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--wet-ink); }
 .wet-seek::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--wet-ink); }
+/* Forced colours drop the drawn track and thumb: the system draws the slider. */
+@media (forced-colors: active) { .wet-seek { appearance: auto; } }

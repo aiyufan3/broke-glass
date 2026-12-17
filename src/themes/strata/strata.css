@@ -33,7 +33,8 @@
 .strata-core span { color: var(--strata-graphite); font: 600 8.5px/1 var(--strata-mono); letter-spacing: .12em; text-transform: uppercase; }
 .strata-core b { font-size: 17px; font-weight: 500; font-style: italic; }
 .strata-os[data-stress="true"] .strata-core b { color: var(--strata-oxide); }
-.strata-core:hover:enabled b, .strata-core[aria-pressed="true"] b { text-decoration: underline 1px var(--strata-oxide); text-underline-offset: 4px; }
+@media (hover: hover) { .strata-core:hover:enabled b { text-decoration: underline 1px var(--strata-oxide); text-underline-offset: 4px; } }
+.strata-core[aria-pressed="true"] b { text-decoration: underline 1px var(--strata-oxide); text-underline-offset: 4px; }
 
 .strata-formations { position: absolute; inset: 0; pointer-events: none; }
 .strata-bed {
@@ -44,7 +45,7 @@
 .strata-bed small { font: 600 8.5px/1 var(--strata-mono); letter-spacing: .12em; text-transform: uppercase; }
 .strata-bed strong { font-size: 18px; font-weight: 500; line-height: 1.05; }
 .strata-bed[data-depth="deep"] { color: var(--strata-chalk); }
-.strata-bed:hover:enabled strong { text-decoration: underline 1px var(--strata-oxide); text-underline-offset: 4px; }
+@media (hover: hover) { .strata-bed:hover:enabled strong { text-decoration: underline 1px var(--strata-oxide); text-underline-offset: 4px; } }
 .strata-bed[aria-pressed="true"] { visibility: hidden; }
 .strata-os[data-active] .strata-bed { opacity: 1; }
 /* Beds beside an open gallery are pressed thin, so their labels shed the epoch line. */
@@ -60,8 +61,10 @@
 .strata-gallery-head { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: end; row-gap: 3px; }
 .strata-gallery-head p { grid-column: 1 / -1; color: var(--strata-ember); font: 600 8.5px/1 var(--strata-mono); letter-spacing: .14em; text-transform: uppercase; }
 .strata-gallery-head h3 { font-size: 30px; font-weight: 500; font-style: italic; line-height: 1; letter-spacing: -.02em; }
-.strata-gallery-head button { padding-bottom: 2px; border-bottom: 1px solid var(--strata-chalk); font: 600 9.5px/1.2 var(--strata-mono); letter-spacing: .12em; text-transform: uppercase; }
-.strata-gallery-head button:hover { color: var(--strata-ember); border-color: var(--strata-ember); }
+/* Backfill is set small and underlined; its hit area reaches past the drawing, to a finger's size on a tablet. */
+.strata-gallery-head button::after { content: ""; position: absolute; inset: -9px -6px -6px; }
+.strata-gallery-head button { position: relative; padding-bottom: 2px; border-bottom: 1px solid var(--strata-chalk); font: 600 9.5px/1.2 var(--strata-mono); letter-spacing: .12em; text-transform: uppercase; }
+@media (hover: hover) { .strata-gallery-head button:hover { color: var(--strata-ember); border-color: var(--strata-ember); } }
 
 .strata-log, .strata-results { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--strata-ochre) transparent; }
 .strata-log li { display: grid; grid-template-columns: 54px 1fr; gap: 6px; padding: 5px 0; border-top: 1px solid var(--strata-seam); font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
@@ -79,7 +82,7 @@
 .strata-quick { flex: none; display: flex; }
 .strata-quick button { flex: 1; min-height: 26px; border-right: 1px solid var(--strata-seam); }
 .strata-quick button:last-child { border-right: 0; }
-.strata-quick button:hover, .strata-prompt button:hover { color: var(--strata-ink); background: var(--strata-chalk); }
+@media (hover: hover) { .strata-quick button:hover, .strata-prompt button:hover { color: var(--strata-ink); background: var(--strata-chalk); } }
 
 .strata-telemetry { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 14px; }
 .strata-gauge { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -92,9 +95,11 @@
 .strata-gauge dd { margin-top: 4px; font-size: 16px; }
 .strata-channels { display: flex; border-block: 1px solid var(--strata-seam); }
 .strata-channels button { flex: 1; min-height: 28px; }
-.strata-channels button[aria-pressed="true"], .strata-channels button:hover { color: var(--strata-ink); background: var(--strata-chalk); }
+.strata-channels button[aria-pressed="true"] { color: var(--strata-ink); background: var(--strata-chalk); }
+@media (hover: hover) { .strata-channels button:hover { color: var(--strata-ink); background: var(--strata-chalk); } }
 .strata-stress { align-self: flex-start; min-height: 28px; padding-inline: 2px; border-bottom: 1px solid var(--strata-chalk); }
-.strata-stress[aria-pressed="true"], .strata-stress:hover { color: var(--strata-ember); border-color: var(--strata-ember); }
+.strata-stress[aria-pressed="true"] { color: var(--strata-ember); border-color: var(--strata-ember); }
+@media (hover: hover) { .strata-stress:hover { color: var(--strata-ember); border-color: var(--strata-ember); } }
 .strata-well { display: flex; flex-direction: column; gap: 5px; border-left: 1px solid var(--strata-seam); padding-left: 0; }
 .strata-well canvas { width: 96px; height: 168px; }
 .strata-well figcaption { padding-left: 6px; color: #ede3cfa6; font: 500 8px/1.35 var(--strata-mono); letter-spacing: .06em; text-transform: uppercase; }
@@ -105,7 +110,8 @@
 .strata-result { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: baseline; width: 100%; padding: 6px 0; text-align: left; }
 .strata-result > span { color: #ede3cfa6; font: 500 9px/1.2 var(--strata-mono); }
 .strata-result strong { font-size: 14px; font-weight: 500; }
-.strata-result[aria-expanded="true"] strong, .strata-result:hover strong { color: var(--strata-ember); }
+.strata-result[aria-expanded="true"] strong { color: var(--strata-ember); }
+@media (hover: hover) { .strata-result:hover strong { color: var(--strata-ember); } }
 .strata-detail { padding: 0 0 8px 54px; }
 .strata-detail p { font-size: 12.5px; line-height: 1.35; }
 .strata-detail button { margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--strata-ember); color: var(--strata-ember); }
@@ -126,4 +132,7 @@
 .strata-transport { display: flex; border-block: 1px solid var(--strata-seam); }
 .strata-transport button { flex: 1; min-height: 32px; border-right: 1px solid var(--strata-seam); }
 .strata-transport button:last-child { border-right: 0; }
-.strata-transport button:hover, .strata-transport button[aria-pressed="true"] { color: var(--strata-ink); background: var(--strata-chalk); }
+@media (hover: hover) { .strata-transport button:hover { color: var(--strata-ink); background: var(--strata-chalk); } }
+.strata-transport button[aria-pressed="true"] { color: var(--strata-ink); background: var(--strata-chalk); }
+/* Forced colours drop the drawn track and thumb: the system draws the slider. */
+@media (forced-colors: active) { .strata-seek { appearance: auto; } }

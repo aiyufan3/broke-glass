@@ -25,7 +25,8 @@
   transform-style: preserve-3d; transform: translate3d(-50%, -50%, var(--z)) rotateY(var(--yaw)) scale(var(--k));
   transition: transform .28s cubic-bezier(.2, .7, .2, 1); text-align: left;
 }
-.spatial-plane:is(:hover:enabled, :focus-visible) { transform: translate3d(-50%, -50%, calc(var(--z) + 34px)) rotateY(var(--yaw)) scale(var(--k)); }
+.spatial-plane:focus-visible { transform: translate3d(-50%, -50%, calc(var(--z) + 34px)) rotateY(var(--yaw)) scale(var(--k)); }
+@media (hover: hover) { .spatial-plane:hover:enabled { transform: translate3d(-50%, -50%, calc(var(--z) + 34px)) rotateY(var(--yaw)) scale(var(--k)); } }
 /* The entered slab stays solid until the aperture light has taken over the frame, then yields to it. */
 .spatial-plane[data-entered="true"] { --slab: clamp(0, calc((1 - var(--dive)) * 3.4), 1); }
 .spatial-plane::before, .spatial-plane::after { content: ""; position: absolute; opacity: var(--slab); }
@@ -88,7 +89,7 @@
 .spatial-shelf button { flex: 1; display: grid; align-content: center; justify-items: center; gap: 6px; border-right: 1px solid #75a1a655; font: 650 10px/1 var(--spatial-mono); }
 .spatial-shelf button:last-child { border-right: 0; font-size: 22px; }
 .spatial-shelf button > i { width: 2px; height: 12px; background: var(--spatial-light); transition: background-color 1.2s; }
-.spatial-shelf button:hover:enabled { background: #71a8b14d; }
+@media (hover: hover) { .spatial-shelf button:hover:enabled { background: #71a8b14d; } }
 .spatial-os[data-depth] :is(.spatial-header, .spatial-shelf) { pointer-events: none; }
 
 .spatial-chamber { position: absolute; z-index: 4; inset: 0; opacity: var(--arrive); color: var(--spatial-ink); }
@@ -148,7 +149,7 @@
 .spatial-entry span { color: #b6d3d8; font: 10px/1 var(--spatial-mono); white-space: nowrap; }
 .spatial-keys { display: flex; gap: 4px; }
 .spatial-keys button { flex: 1; min-height: 36px; border: 1px solid #6f9aa3; font: 600 10px/1 var(--spatial-mono); letter-spacing: .06em; text-transform: uppercase; transition: color .2s, background-color .2s; }
-.spatial-keys button:hover { background: #65909b4f; }
+@media (hover: hover) { .spatial-keys button:hover { background: #65909b4f; } }
 .spatial-keys button[aria-pressed="true"] { color: var(--spatial-ink); background: var(--spatial-light); border-color: var(--spatial-light); }
 .spatial-keys .spatial-stress[aria-pressed="true"] { background: #ffa370; border-color: #ffa370; }
 .spatial-seek { width: 100%; height: 22px; appearance: none; background: transparent; cursor: ew-resize; }
@@ -156,3 +157,5 @@
 .spatial-seek::-moz-range-track { height: 2px; background: #6f9aa3; }
 .spatial-seek::-webkit-slider-thumb { appearance: none; width: 4px; height: 18px; margin-top: -8px; border: 0; border-radius: 0; background: var(--spatial-light); }
 .spatial-seek::-moz-range-thumb { width: 4px; height: 18px; border: 0; border-radius: 0; background: var(--spatial-light); }
+/* Forced colours drop the drawn track and thumb: the system draws the slider. */
+@media (forced-colors: active) { .spatial-seek { appearance: auto; } }

@@ -20,7 +20,11 @@ import { SURFACE } from './data/paradigms'
 import type { ParadigmId } from './data/paradigms'
 import { useOS, useOSActions, useOSSnapshot } from './state/osStore'
 import type { OSState } from './state/osStore'
+import { focusInView } from './state/toolFocus'
 import { themes } from './themes'
+
+/** Chrome's way for Android's Back to close what a page has open; not yet in TypeScript's DOM types. */
+declare class CloseWatcher { onclose: (() => void) | null; destroy(): void }
 
 /**
  * The lab as an app: loaded apart from the first script, and shown only where the browser can install it. If it cannot
@@ -303,7 +307,11 @@ export default function App() {
       scrolledFrom.current = null
       shown.current = { selected: id, fullscreen: id ? shown.current.fullscreen : false }
       if (id) lastTheme.current = id
-      else setFullscreen(false)
+      else {
+        // Back to the index steps out of everything: the next plate opens on its home screen, not into a tool.
+        setFullscreen(false)
+        actions.setActiveModule(null)
+      }
       setSelected(id)
     }
     window.addEventListener('popstate', sync)
@@ -312,10 +320,14 @@ export default function App() {
       window.removeEventListener('popstate', sync)
       window.removeEventListener('hashchange', sync)
     }
-  }, [])
+  }, [actions])
 
   useEffect(() => {
-    if (restoreFocus.current && !selected) plateButtons.current[lastTheme.current]?.focus()
+    // The plate is brought into view before the flight home measures it: WebKit scrolls a strip to a plate it
+    // focuses a frame late, and the plate would land where its slot used to be.
+    const plate = restoreFocus.current && !selected ? plateButtons.current[lastTheme.current] : null
+    plate?.focus({ preventScroll: true })
+    plate?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     // The specimen mounts one commit after the view (its viewport measures itself first) and an open
     // console prompt focuses itself as it mounts; the title is focused after that, so it keeps the focus.
     // On a phone the title is printed below the specimen, so the specimen's region takes it, unless the
@@ -353,23 +365,35 @@ export default function App() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         actions.setActiveModule('console')
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-os-command]')?.focus({ preventScroll: true }))
+        requestAnimationFrame(() => focusInView(document.querySelector<HTMLElement>('[data-os-command]')))
         return
       }
       const target = event.target
       // An empty console prompt still switches paradigms; a draft keeps its digits.
       const emptyPrompt = target instanceof HTMLInputElement && target.hasAttribute('data-os-command') && !target.value
-      const editing = target instanceof HTMLElement && target.closest('input,textarea,select,[contenteditable]')
+      // Digits type into text; a slider or the fullscreen select has no use for them, so there they still switch.
+      const editing = target instanceof HTMLElement && target.closest('textarea,[contenteditable],input:not([type=range])')
       if (event.ctrlKey || event.metaKey || event.altKey || (editing && !emptyPrompt)) return
       const theme = /^[1-9]$/.test(event.key) ? themes[Number(event.key) - 1] : undefined
       if (theme) {
         event.preventDefault()
+        // Focus in the specimen stays in it: its frame outlives the switch, the paradigm inside does not.
+        if (target instanceof Element) target.closest<HTMLElement>('.bare-stage,.iphone-screen,.native-surface')?.focus({ preventScroll: true })
         navigate(theme.id, false)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [selected, activeModule, actions, fullscreen, navigate])
+
+  // Android's Back closes what is open before it leaves the plate, as Esc does: the tool, then fullscreen. Chrome hands it
+  // to a close watcher; Esc is handled above and cancelled, so the watcher never sees it.
+  useEffect(() => {
+    if (!selected || !(activeModule || fullscreen) || !('CloseWatcher' in window)) return
+    const watcher = new CloseWatcher()
+    watcher.onclose = () => activeModule ? actions.setActiveModule(null) : setFullscreen(false)
+    return () => watcher.destroy()
+  }, [selected, activeModule, fullscreen, actions])
 
   // Entering or leaving fullscreen replaces the whole tree, so the control that was pressed is gone.
   // Focus goes to its counterpart, unless the specimen has already taken it (an open console prompt).
@@ -400,7 +424,7 @@ export default function App() {
         </label>
         <button ref={nativeExit} type="button" aria-label="Exit fullscreen" onClick={() => setFullscreen(false)}><Minimize2 size={14} aria-hidden="true" /><span>Exit</span></button>
       </nav>
-      <NativeViewport background={base}><SpecimenBoundary key={current.id} name={current.name}><current.Component interactive /></SpecimenBoundary></NativeViewport>
+      <NativeViewport background={base} label={`${current.name} specimen`}><SpecimenBoundary key={current.id} name={current.name}><current.Component interactive /></SpecimenBoundary></NativeViewport>
     </main>
   }
 
@@ -466,13 +490,13 @@ export default function App() {
       </main> : <main className="focus page-width mx-auto" style={{ '--accent': current.accent, '--accent-text': accentText(current.accent) } as CSSProperties}>
         <div className="focus-bar flex items-center justify-between">
           <button className="focus-back" type="button" onClick={() => navigate(null)}><ArrowLeft size={15} aria-hidden="true" />All plates</button>
-          <p className="focus-plate">PL. {two(currentIndex + 1)} / {two(themes.length)}<span>{current.domain}</span></p>
+          <p className="focus-plate" aria-live="polite">PL. {two(currentIndex + 1)} / {two(themes.length)}<span>{current.domain}</span></p>
           <button ref={nativeOpen} className="native-open" type="button" onClick={enterFullscreen}><Maximize2 size={14} aria-hidden="true" />Native Fullscreen</button>
         </div>
         <div className="focus-stage">
           <DesignDnaPanel id={current.id} onSwitch={(id) => navigate(id, false)} titleRef={focusTitle} />
           <div className="focus-device" data-width={PHONE_WIDTH} data-height={PHONE_HEIGHT}>
-            <PhoneViewport><IPhoneFrame statusBar={current.statusBar}>
+            <PhoneViewport><IPhoneFrame statusBar={current.statusBar} label={`${current.name} specimen`}>
               <SpecimenBoundary key={current.id} name={current.name}><current.Component interactive /></SpecimenBoundary>
               <Transit ref={transit} veiled={arriving === current.id} />
             </IPhoneFrame></PhoneViewport>

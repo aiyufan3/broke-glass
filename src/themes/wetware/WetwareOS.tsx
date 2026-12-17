@@ -51,16 +51,14 @@ export default function WetwareOS({ interactive }: ParadigmProps) {
 
   useEffect(invalidate, [invalidate, selected, impregnation, arbor, velocity, stress])
   useToolFocus(host, active, interactive, { tool: '.wet-legend', launchers: '.wet-cell' })
-  // Opening or closing a tool moves the silver: the lettering is taken off before the next paint. A tool is
-  // set at the foot of the plate, so on a screen shorter than the plate its legend is brought up into view.
-  // The plate itself lands at its top, as every specimen does.
+  // Opening or closing a tool moves the silver: the lettering is taken off before the next paint. (A legend set at
+  // the foot of a plate taller than the screen is brought up into view by useToolFocus, as every paradigm's tool is.)
   const opened = useRef(active)
   useLayoutEffect(() => {
     const element = host.current!
     if (opened.current === active) return
     opened.current = active
     delete element.dataset.clear
-    element.querySelector('.wet-legend')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [active])
 
   const hold = useRef(0)

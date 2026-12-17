@@ -234,12 +234,13 @@ export function paintStrip(ctx: CanvasRenderingContext2D, trace: readonly number
   ctx.textBaseline = 'middle'
   ctx.globalAlpha = 1
   ctx.beginPath()
-  for (const value of [min, mean, max]) {
-    const y = Math.round(toY(value)) + .5
+  const levels = [min, mean, max].map((value) => [value, Math.round(toY(value)) + .5] as const)
+  levels.forEach(([value, y], index) => {
     ctx.moveTo(0, y)
     ctx.lineTo(width - 40, y)
-    ctx.fillText(value.toFixed(1), width - 34, y)
-  }
+    // A spike squeezes the mean against the low or the high: its rule stays, its label gives way to theirs.
+    if (index !== 1 || (levels[0][1] - y >= 10 && y - levels[2][1] >= 10)) ctx.fillText(value.toFixed(1), width - 34, y)
+  })
   for (let sample = 0; sample < trace.length; sample += 8) {
     const x = Math.round(sample * step) + .5
     ctx.moveTo(x, height - 5)

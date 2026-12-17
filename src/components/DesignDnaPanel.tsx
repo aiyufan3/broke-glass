@@ -10,7 +10,7 @@ import { RASTER, platePath } from './plates'
 
 const shortcuts = [
   [`1–${themes.length}`, 'Switch paradigm'],
-  ['⌘K', 'Console prompt'],
+  ['⌘K / Ctrl K', 'Console prompt'],
   ['↑ ↓', 'Command history'],
   ['Esc', 'Step back'],
 ] as const

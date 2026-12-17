@@ -36,6 +36,11 @@
       addEventListener('appinstalled', () => { window.installOffer = undefined })
       // Opened on a plate: back on the index, that is a plate seen.
       window.installSeen = location.hash !== ''
+      // iOS zooms into a field set under 16 px and leaves the page zoomed when the keyboard goes. Held at its scale it
+      // does not, and Safari still lets the reader pinch. Every other browser keeps the viewport as it is.
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+        document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1'
+      }
     </script>
   </head>
   <body>

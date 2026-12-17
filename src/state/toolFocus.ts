@@ -5,6 +5,27 @@ import type { ModuleId } from '../data/osData'
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/** The last press was a finger's: a field focused now would raise a keyboard nobody asked for. */
+let fingered = false
+if (typeof window !== 'undefined') {
+  addEventListener('pointerdown', (event) => { fingered = event.pointerType === 'touch' }, true)
+  addEventListener('keydown', () => { fingered = false }, true)
+}
+export const byFinger = () => fingered
+
+/**
+ * Focuses an element without the browser scrolling on its own, then brings it into view, as little as it takes,
+ * when it is off the screen. It is laid out first: WebKit scrolls to a field focused before its first layout,
+ * whatever preventScroll says.
+ */
+export function focusInView(element: HTMLElement | null | undefined) {
+  if (!element) return
+  element.getBoundingClientRect()
+  element.focus({ preventScroll: true })
+  const { top, bottom } = element.getBoundingClientRect()
+  if (top < 0 || bottom > innerHeight) element.scrollIntoView({ block: 'nearest' })
+}
+
 function reachable(element: Element | null): element is HTMLElement {
   return element instanceof HTMLElement && element.isConnected && !element.closest('[inert]') && element.matches(FOCUSABLE)
 }
@@ -50,17 +71,20 @@ export function useToolFocus(host: RefObject<HTMLElement | null>, active: Module
     // paradigms, not opening a tool, and the number keys must keep working.
     if (!interactive || !root || before === active || first) return
     const focused = document.activeElement
+    const tool = active ? root.querySelector<HTMLElement>(latest.current.tool) : null
+    // Into the tool: its command prompt if it has one, otherwise its first button. Never a text field the operator
+    // did not ask for, which would raise a keyboard on touch and swallow shortcuts: a tool opened by a finger is read.
+    const usable = tool ? [...tool.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => !element.closest('[inert]')) : []
+    const entry = usable.find((element) => !fingered && element.matches('[data-os-command]')) ?? usable.find((element) => element.matches('button')) ?? usable[0]
+    // A tool opened at the foot of a plate taller than the screen is brought up into view, as little as it takes;
+    // one taller than the screen itself shows its entry, where its way out is.
+    if (tool) (tool.getBoundingClientRect().height > innerHeight ? entry : tool)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     // Focus that the operator has placed outside the paradigm, on the lab's own controls, is theirs to keep.
     if (focused instanceof HTMLElement && focused !== document.body && !root.contains(focused)) return
     if (active) {
-      const tool = root.querySelector<HTMLElement>(latest.current.tool)
       if (!tool || tool.contains(focused)) return
       // A command prompt that outlives the tool (QuantumOS) keeps the focus it is being typed in.
       if (focused instanceof HTMLElement && focused.matches('[data-os-command]') && reachable(focused)) return
-      // Into the tool: its command prompt if it has one, otherwise its first button. Never a text field
-      // the operator did not ask for, which would raise a keyboard on touch and swallow shortcuts.
-      const usable = [...tool.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => !element.closest('[inert]'))
-      const entry = usable.find((element) => element.matches('[data-os-command]')) ?? usable.find((element) => element.matches('button')) ?? usable[0]
       // Laid out before it is focused, as a prompt that takes the focus does (useCommandLine's takeFocus): WebKit
       // scrolls to a field focused before its first layout, whatever preventScroll says.
       entry?.getBoundingClientRect()

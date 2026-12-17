@@ -43,7 +43,8 @@
 }
 /* The far Search orb hangs just above the Console orb, so its label sits over it rather than across Console. */
 .infinity-orb:nth-child(3) span { top: auto; bottom: calc(100% + 6px); }
-.infinity-orb:hover:enabled span, .infinity-orb:focus-visible span { color: var(--infinity-white); background: var(--infinity-ink); }
+.infinity-orb:focus-visible span { color: var(--infinity-white); background: var(--infinity-ink); }
+@media (hover: hover) { .infinity-orb:hover:enabled span { color: var(--infinity-white); background: var(--infinity-ink); } }
 .infinity-os[data-active] .infinity-orbs { visibility: hidden; }
 
 /* Inside the orb. The canvas paints the room; the tool stands in it, fading in as the orb closes around the eye. */
@@ -61,7 +62,7 @@
   padding: 8px 16px; border: 2px dotted var(--infinity-ink); border-radius: 999px; background: var(--infinity-white);
   font: 700 10px/1 var(--infinity-mono); letter-spacing: .1em; text-transform: uppercase;
 }
-.infinity-room-head button:hover, .infinity-stress:hover { background: var(--infinity-yellow); }
+@media (hover: hover) { .infinity-room-head button:hover, .infinity-stress:hover { background: var(--infinity-yellow); } }
 
 .infinity-ring {
   flex: none; display: grid; place-items: center; width: 288px; height: 288px; padding: 46px 34px; border: 7px dotted var(--infinity-hue);
@@ -84,7 +85,8 @@
   display: grid; place-items: center; width: 54px; height: 54px; border: 5px solid var(--infinity-hue); border-radius: 50%;
   background: var(--infinity-white); font: 700 10px/1 var(--infinity-mono);
 }
-.infinity-quick button:hover, .infinity-channels button[aria-pressed="true"] { color: var(--infinity-on-hue); background: var(--infinity-hue); }
+@media (hover: hover) { .infinity-quick button:hover { color: var(--infinity-on-hue); background: var(--infinity-hue); } }
+.infinity-channels button[aria-pressed="true"] { color: var(--infinity-on-hue); background: var(--infinity-hue); }
 
 .infinity-telemetry { display: grid; justify-items: center; gap: 12px; }
 .infinity-latency {
@@ -152,3 +154,5 @@
   .infinity-results li, .infinity-media[data-playing="true"] .infinity-sun { animation: none; }
   .infinity-sun { transition: none; }
 }
+/* Forced colours drop the drawn track and thumb: the system draws the slider. */
+@media (forced-colors: active) { .infinity-seek { appearance: auto; } }

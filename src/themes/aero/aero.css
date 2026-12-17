@@ -35,7 +35,7 @@
 .aero-os[data-active] .aero-orbs { visibility: hidden; }
 .aero-orb { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; pointer-events: auto; }
 .aero-orb span { position: absolute; left: 50%; top: calc(100% + 8px); translate: -50% 0; font: 600 13px/1 var(--aero-sans); white-space: nowrap; }
-.aero-orb:hover:enabled span { text-decoration: underline 2px; text-underline-offset: 3px; }
+@media (hover: hover) { .aero-orb:hover:enabled span { text-decoration: underline 2px; text-underline-offset: 3px; } }
 
 /* The tool, set in the clear water under the float. It shows once the float is most of the way up. */
 .aero-column {
@@ -47,7 +47,7 @@
 .aero-column h3 { font: 600 22px/1.1 var(--aero-sans); }
 .aero-column button { min-width: 44px; min-height: 40px; padding: 0 10px; border-bottom: 2px solid; font: 600 12px/1 var(--aero-sans); }
 /* A heavier rule grows into the box: a clear top border of half its growth keeps the label where it was. */
-.aero-column button:hover:enabled { border-top: 2px solid #0000; border-bottom-width: 4px; }
+@media (hover: hover) { .aero-column button:hover:enabled { border-top: 2px solid #0000; border-bottom-width: 4px; } }
 .aero-column button[aria-pressed="true"] { border-top: 4px solid #0000; border-bottom-width: 6px; }
 /* One focus mark per control. A button's outline lies on its own rule; a text field's rule thickens, and its outline
    stays, clear, so forced colours still draw it. */
@@ -70,4 +70,6 @@
 .aero-column input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--aero-ink); }
 @media (forced-colors: active) {
   .aero-column { background: Canvas; }
+  /* The drawn track and thumb are dropped: the system draws the slider. */
+  .aero-column input[type="range"] { appearance: auto; }
 }

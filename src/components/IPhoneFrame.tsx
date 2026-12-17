@@ -6,14 +6,15 @@ import { useWallClock } from '../state/wallClock'
 export const PHONE_WIDTH = 393
 export const PHONE_HEIGHT = 852
 
-export default function IPhoneFrame({ children, statusBar }: { children: ReactNode; statusBar: ParadigmSpec['statusBar'] }) {
+export default function IPhoneFrame({ children, statusBar, label }: { children: ReactNode; statusBar: ParadigmSpec['statusBar']; label: string }) {
   const time = useWallClock('minute')
   return (
     <div className="iphone">
       <span className="hardware-button hardware-button--action" aria-hidden="true" />
       <span className="hardware-button hardware-button--volume" aria-hidden="true" />
       <span className="hardware-button hardware-button--power" aria-hidden="true" />
-      <div className="iphone-screen" data-status={statusBar} data-specimen-screen>
+      {/* A named region that can hold focus: the paradigm inside it is swapped, the screen stays. */}
+      <div className="iphone-screen" data-status={statusBar} data-specimen-screen tabIndex={-1} role="region" aria-label={label}>
         <div className="status-bar" aria-label={`${time}, connected, full battery`}>
           <time dateTime={time}>{time}</time>
           <div className="dynamic-island" aria-hidden="true"><span /></div>

@@ -22,7 +22,10 @@ body { margin: 0; min-width: 280px; }
 button { cursor: pointer; }
 
 .lab { background: var(--lab-ink); }
-.page-width { width: min(100% - 96px, 1480px); }
+/* The side margin of the lab's pages. In landscape on a notched iPhone the page runs edge to edge (viewport-fit=cover),
+   and the margin never comes in under the safe area, where the Dynamic Island and the corners are. */
+:root { --gutter: max(48px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+.page-width { width: min(100% - 2 * var(--gutter), 1480px); }
 :where(.lab-bar, .gallery, .focus-bar, .dna, .native-capsule) :where(button, select, input):focus-visible {
   outline: 1px solid var(--lab-bone);
   outline-offset: 3px;
@@ -43,7 +46,7 @@ button { cursor: pointer; }
   font: 500 11px/1 var(--lab-mono); letter-spacing: .16em; text-transform: uppercase;
   transition: color .2s;
 }
-.lab-views button:hover { color: var(--lab-bone); }
+@media (hover: hover) { .lab-views button:hover { color: var(--lab-bone); } }
 .lab-views button[aria-pressed="true"] { color: var(--lab-bone); box-shadow: inset 0 -1px var(--lab-bone); }
 
 /* The index is one composition the height of the window: the masthead at the top, the band of plates standing on the bottom edge. */
@@ -76,15 +79,18 @@ button { cursor: pointer; }
   content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--accent, var(--lab-bone));
   transform: scaleX(0); transform-origin: left; transition: transform .38s cubic-bezier(.2, .7, .2, 1);
 }
-.plate:is(:hover, :focus-visible)::before { transform: none; }
+.plate:focus-visible::before { transform: none; }
+@media (hover: hover) { .plate:hover::before { transform: none; } }
 .plate:focus-visible { outline: 1px solid var(--accent, var(--lab-bone)); outline-offset: -1px; }
 .plate-number { display: flex; align-items: center; height: 38px; color: var(--lab-ash); font: 500 10px/1 var(--lab-mono); letter-spacing: .12em; transition: color .2s; }
-.plate:is(:hover, :focus-visible) .plate-number { color: var(--accent-text, var(--lab-bone)); }
+.plate:focus-visible .plate-number { color: var(--accent-text, var(--lab-bone)); }
+@media (hover: hover) { .plate:hover .plate-number { color: var(--accent-text, var(--lab-bone)); } }
 .plate-raster { display: block; width: 100%; aspect-ratio: 377 / 836; background: var(--lab-ink); }
 /* Plate 08 has not been measured, because it has not been made. */
 .plate-void { display: grid; place-items: center; border: 1px dashed var(--lab-rule-strong); background: none; }
 .plate-void b { color: var(--lab-ash); font: 500 10px/1 var(--lab-mono); letter-spacing: .16em; text-transform: uppercase; transition: color .2s; }
-.plate--open:is(:hover, :focus-visible) .plate-void b { color: var(--lab-bone); }
+.plate--open:focus-visible .plate-void b { color: var(--lab-bone); }
+@media (hover: hover) { .plate--open:hover .plate-void b { color: var(--lab-bone); } }
 /* A plate in flight between the index and the device, and the layer inside the device that every change of view passes through. */
 .plate-ghost { position: fixed; z-index: 60; transform-origin: 0 0; pointer-events: none; }
 .transit { position: absolute; z-index: 9; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -93,17 +99,19 @@ button { cursor: pointer; }
 .focus-bar { min-height: 52px; gap: 14px; border-bottom: 1px solid var(--lab-rule); }
 .focus-back, .focus-plate, .native-open { font: 500 11px/1 var(--lab-mono); letter-spacing: .14em; text-transform: uppercase; }
 .focus-back, .native-open { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--lab-chalk); transition: color .2s, border-color .2s; }
-.focus-back:hover, .native-open:hover { color: var(--lab-bone); }
+@media (hover: hover) { .focus-back:hover, .native-open:hover { color: var(--lab-bone); } }
 .focus-plate { color: var(--lab-ash); white-space: nowrap; }
 .focus-plate span { margin-left: 14px; color: var(--accent-text); }
 .native-open { padding: 0 12px; border: 1px solid var(--lab-rule-strong); }
-.native-open:hover { border-color: var(--lab-bone); }
+@media (hover: hover) { .native-open:hover { border-color: var(--lab-bone); } }
 .focus-stage {
   --focus-width: clamp(310px, calc((100svh - 150px) * .46127), 393px);
   display: grid; grid-template-columns: minmax(0, 520px) var(--focus-width); justify-content: center; align-items: start;
   gap: clamp(48px, 9vw, 164px); padding-top: 30px;
 }
-.focus-device { position: sticky; top: 28px; width: var(--focus-width); max-width: 100%; }
+/* Stuck, the device shows its foot, where the specimens keep their docks and prompts: in a window shorter than it,
+   it sticks with its bottom edge above the fold rather than its top below the bar. */
+.focus-device { position: sticky; top: min(28px, calc(100svh - var(--focus-width) * 852 / 393 - 12px)); width: var(--focus-width); max-width: 100%; }
 .focus-device::before, .focus-device::after {
   position: absolute; display: flex; align-items: center; justify-content: center;
   color: var(--lab-ash); font: 500 9px/1 var(--lab-mono); letter-spacing: .14em; pointer-events: none;
@@ -140,7 +148,7 @@ button { cursor: pointer; }
 .dna-switch button svg { display: block; width: 100%; aspect-ratio: 377 / 836; }
 .dna-switch button:last-child { border-right: 0; }
 .dna-switch button span { display: block; margin-bottom: 7px; color: var(--switch-accent-text); font: 500 9px/1 var(--lab-mono); }
-.dna-switch button:hover { color: var(--lab-ash); }
+@media (hover: hover) { .dna-switch button:hover { color: var(--lab-ash); } }
 .dna-switch button[aria-pressed="true"] { color: var(--lab-bone); box-shadow: inset 0 2px var(--switch-accent); }
 .dna-rules { counter-reset: rule; }
 .dna-rules li, .dna-bans li { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: baseline; padding: 4px 0; font-size: 13px; }
@@ -149,8 +157,11 @@ button { cursor: pointer; }
 .dna-bans li { color: var(--lab-ash); }
 .dna-bans span { text-decoration: line-through var(--lab-signal); }
 .dna-bans b { color: var(--lab-signal); font: 500 9px/1 var(--lab-mono); letter-spacing: .12em; text-transform: uppercase; }
-.dna-reset { display: flex; align-items: center; gap: 5px; color: var(--lab-chalk); font: inherit; letter-spacing: inherit; text-transform: inherit; }
-.dna-reset:hover { color: var(--lab-bone); }
+.dna-reset {
+  display: flex; align-items: center; gap: 5px; min-height: 32px; margin-block: -10.5px; margin-right: -8px; padding-inline: 8px;
+  color: var(--lab-chalk); font: inherit; letter-spacing: inherit; text-transform: inherit;
+}
+@media (hover: hover) { .dna-reset:hover { color: var(--lab-bone); } }
 .dna-faders { display: grid; gap: 17px; }
 .dna-fader { display: grid; }
 .dna-fader__head { display: flex; align-items: baseline; justify-content: space-between; }
@@ -173,7 +184,7 @@ button { cursor: pointer; }
 .dna-swatches button:last-child { border-right: 0; }
 .dna-swatches i { display: block; height: 30px; border-bottom: 1px solid var(--lab-rule); }
 .dna-swatches span { display: block; padding: 7px 0; font: 500 9px/1 var(--lab-mono); text-align: center; }
-.dna-swatches button:hover, .dna-types button:hover { color: var(--lab-bone); }
+@media (hover: hover) { .dna-swatches button:hover, .dna-types button:hover { color: var(--lab-bone); } }
 .dna-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
 .dna-types button { padding: 6px 8px; border: 1px solid var(--lab-rule); color: var(--lab-chalk); font: 500 10px/1 var(--lab-mono); }
 .dna-copy {
@@ -181,7 +192,7 @@ button { cursor: pointer; }
   border: 1px solid var(--accent); color: var(--accent-text);
   font: 500 11px/1 var(--lab-mono); letter-spacing: .14em; text-transform: uppercase; transition: color .2s, background .2s;
 }
-.dna-copy:hover { color: var(--lab-ink); background: var(--accent-text); }
+@media (hover: hover) { .dna-copy:hover { color: var(--lab-ink); background: var(--accent-text); } }
 .dna-keys { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 13px; border-top: 1px solid var(--lab-rule); }
 .dna-keys div { display: flex; align-items: center; gap: 8px; }
 .dna-keys dd { color: var(--lab-ash); font-size: 11px; }
@@ -222,7 +233,7 @@ button { cursor: pointer; }
 .specimen-fault strong { color: var(--lab-signal); }
 .specimen-fault code { max-width: 300px; color: var(--lab-chalk); letter-spacing: .02em; text-transform: none; overflow-wrap: anywhere; }
 .specimen-fault button { justify-self: center; min-height: 32px; padding: 0 12px; border: 1px solid var(--lab-rule-strong); color: var(--lab-bone); font: inherit; letter-spacing: inherit; text-transform: inherit; }
-.specimen-fault button:hover { border-color: var(--lab-bone); }
+@media (hover: hover) { .specimen-fault button:hover { border-color: var(--lab-bone); } }
 .specimen-fault button:focus-visible { outline: 1px solid var(--lab-bone); outline-offset: 3px; }
 .specimen-fault details { max-width: 300px; text-align: left; }
 .specimen-fault summary { cursor: pointer; text-align: center; }
@@ -274,6 +285,11 @@ button { cursor: pointer; }
   position: absolute; left: 50%; top: 0; width: 377px; height: 836px; overflow: hidden;
   transform: translateX(-50%) scale(var(--surface-scale)); transform-origin: 50% 0;
 }
+/* A specimen is handled, not read: a drag on its ground or a finger held on a control selects no text and opens no
+   callout, in the device, in fullscreen and on a phone. Its console log and its fields still select. */
+:is(.iphone, .native-viewport, .bare-stage) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:is(.iphone, .native-viewport, .bare-stage) :is([role="log"], input, textarea) { -webkit-user-select: text; user-select: text; }
+
 .specimen-strip {
   position: absolute; z-index: 10; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
   /* The band, scaled with the surface. */
@@ -304,7 +320,7 @@ button { cursor: pointer; }
   content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: var(--lab-signal); box-shadow: 0 0 0 4px rgb(255 90 43 / .18);
 }
-.install-entry:hover { color: #fff; }
+@media (hover: hover) { .install-entry:hover { color: #fff; } }
 .install-entry:focus-visible { outline: 1px solid var(--lab-bone); outline-offset: 4px; }
 
 .install-sheet {
@@ -332,9 +348,9 @@ button { cursor: pointer; }
   min-height: 44px; padding: 0 20px; border: 1px solid var(--lab-rule-strong);
   color: var(--lab-chalk); font: 500 11px/1 var(--lab-mono); letter-spacing: .16em; text-transform: uppercase;
 }
-.install-actions button:hover { color: var(--lab-bone); border-color: var(--lab-ash); }
+@media (hover: hover) { .install-actions button:hover { color: var(--lab-bone); border-color: var(--lab-ash); } }
 .install-actions .install-go { color: var(--lab-ink); background: var(--lab-bone); border-color: var(--lab-bone); }
-.install-actions .install-go:hover { color: var(--lab-ink); background: #fff; }
+@media (hover: hover) { .install-actions .install-go:hover { color: var(--lab-ink); background: #fff; } }
 .install-actions button:focus-visible { outline: 1px solid var(--lab-bone); outline-offset: 3px; }
 
 /* On a phone the sheet rises from the bottom edge, clear of the home indicator. */
@@ -349,35 +365,57 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .install-sheet[open] { animation: none; } }
 
 @media (max-width: 1100px) {
-  .page-width { width: calc(100% - 56px); }
-  .plates-scroll { margin-inline: -28px; padding-inline: 28px; overflow-x: auto; scrollbar-color: var(--lab-rule-strong) var(--lab-ink); scroll-snap-type: x proximity; }
+  :root { --gutter: max(28px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+  .page-width { width: calc(100% - 2 * var(--gutter)); }
+  .plates-scroll { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-color: var(--lab-rule-strong) var(--lab-ink); scroll-snap-type: x proximity; }
   .plates-grid { grid-template-columns: repeat(var(--plate-count), minmax(128px, 1fr)); }
-  .plate { scroll-snap-align: start; scroll-margin-inline-start: 28px; }
+  .plate { scroll-snap-align: start; scroll-margin-inline-start: var(--gutter); }
   .focus-stage { gap: clamp(28px, 5vw, 60px); }
   .focus-device::before, .focus-device::after { display: none; }
 }
 @media (max-width: 720px) {
-  .page-width { width: calc(100% - 36px); }
+  :root { --gutter: max(18px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
   .lab-mark span { display: none; }
   .lab-views button { padding: 0 10px; }
   .gallery { padding-top: 26px; }
   .gallery-head { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-bottom: 28px; }
   .gallery-head h1 { font-size: clamp(50px, 17vw, 96px); }
   .plates-spec { display: none; }
-  .plates-scroll { margin-inline: -18px; padding-inline: 18px; }
   /* On a phone the eight plates stand in two rows, all in view at once. */
   .plates-scroll { overflow: visible; }
   .plates-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); width: auto; row-gap: 0; border-top: 0; }
   .plate { padding: 0 6px 14px; border-bottom: 1px solid var(--lab-rule); }
   .plate-number { height: 30px; font-size: 9px; }
-  .plate { scroll-margin-inline-start: 18px; }
   .focus-bar { flex-wrap: wrap; padding-block: 8px; }
   .focus-plate span { display: none; }
-  .focus-stage { --focus-width: min(100%, 370px); grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 28px; padding-top: 20px; }
+  .focus-stage { --focus-width: min(100%, 393px); grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 28px; padding-top: 20px; }
   .focus-device { position: relative; top: 0; }
   .dna { order: 1; max-width: 520px; }
   .dna-switch { grid-template-columns: repeat(var(--switch-count), minmax(0, 1fr)); }
   .dna-switch button { padding: 6px 4px 7px; }
+}
+/* A tablet held upright shows every plate at once too, in two rows, rather than a strip that hides the last ones. */
+@media (min-width: 721px) and (max-width: 1100px) and (orientation: portrait) {
+  .plates-scroll { overflow: visible; }
+  .plates-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .plate { padding: 0 8px 14px; border-bottom: 1px solid var(--lab-rule); }
+}
+/* A phone on its side: the masthead tightens and the plates stand in one row, within the height of the screen. */
+@media (max-width: 720px) and (orientation: landscape) and (max-height: 500px) {
+  .gallery { min-height: 0; padding-block: 12px 20px; }
+  .gallery-head { grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding-bottom: 12px; }
+  .gallery-head h1 { margin: 6px 0 10px; font-size: clamp(34px, 7vw, 52px); }
+  .plates-grid { grid-template-columns: repeat(var(--plate-count), minmax(0, 1fr)); }
+  .plate { padding: 0 4px 10px; }
+  .plate-number { height: 24px; }
+}
+@media (forced-colors: active) {
+  /* Forced colours drop the gradients and shadows that draw the faders and mark what is pressed: the system draws
+     the faders, an outline marks the pressed plate and view, and each plate's halftone stands on the system ground. */
+  .dna-fader input { appearance: auto; }
+  .dna-fader__scale { border-top: 1px solid CanvasText; }
+  :is(.dna-switch, .lab-views) button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .plate-raster { background: Canvas; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }

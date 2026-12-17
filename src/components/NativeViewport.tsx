@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react'
 const SURFACE_WIDTH = 377
 const SURFACE_HEIGHT = 836
 
-export default function NativeViewport({ children, background }: { children: ReactNode; background: string }) {
+export default function NativeViewport({ children, background, label }: { children: ReactNode; background: string; label: string }) {
   const viewport = useRef<HTMLDivElement>(null)
   // Unmeasured until the first layout, so the specimen mounts once at its real scale.
   const [scale, setScale] = useState<number | null>(null)
@@ -19,6 +19,6 @@ export default function NativeViewport({ children, background }: { children: Rea
   }, [])
 
   return <div className="native-viewport" ref={viewport} style={{ background, '--native-scale': scale ?? 1 } as CSSProperties}>
-    {scale !== null && <div className="native-surface">{children}</div>}
+    {scale !== null && <div className="native-surface" tabIndex={-1} role="region" aria-label={label}>{children}</div>}
   </div>
 }
